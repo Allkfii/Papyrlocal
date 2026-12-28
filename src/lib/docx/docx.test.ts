@@ -18,10 +18,10 @@ describe("ZIP & OpenXML .docx engine", () => {
 
   it("packages and reads UTF-8 files from a STORE ZIP archive", async () => {
     const zipBytes = buildZipStore([
-      { name: "hello.txt", content: "Halo ATS CV Builder — Lokal!" }
+      { name: "hello.txt", content: "Halo Papyrlocal — Lokal!" }
     ]);
     const text = await readZipEntryText(toArrayBuffer(zipBytes), "hello.txt");
-    expect(text).toBe("Halo ATS CV Builder — Lokal!");
+    expect(text).toBe("Halo Papyrlocal — Lokal!");
   });
 
   it("builds a valid .docx and round-trips core sections via extractDocxLines and mapLinesToCv", async () => {

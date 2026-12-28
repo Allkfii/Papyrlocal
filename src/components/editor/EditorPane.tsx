@@ -721,6 +721,21 @@ export function EditorPane({
           </SectionAccordion>
         );
       })}
+
+      <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 px-1 pt-3 pb-2 text-[11.5px] text-slate-600">
+        <span>
+          <strong className="font-semibold text-slate-800">Papyrlocal</strong> — Your documents,
+          your device. Free and open source.
+        </span>
+        <a
+          href="https://github.com/Allkfii/Papyrlocal"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="font-semibold text-blue-700 hover:underline"
+        >
+          GitHub
+        </a>
+      </footer>
     </div>
   );
 }

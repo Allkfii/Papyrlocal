@@ -1,8 +1,8 @@
 {
-  "name": "ats-cv-builder",
+  "name": "papyrlocal",
   "private": true,
   "version": "2.0.0",
-  "description": "Local-first ATS CV Builder studio with real-time A4 preview, deterministic ATS auditing, and zero-server .docx/PDF export.",
+  "description": "Papyrlocal — Your documents, your device. Free and open source. Local-first offline ATS CV studio.",
   "type": "module",
   "scripts": {
     "dev": "vite",

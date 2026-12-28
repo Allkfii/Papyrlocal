@@ -1,7 +1,7 @@
 {
-  "name": "ATS CV Builder — Offline Studio",
-  "short_name": "ATS CV Builder",
-  "description": "Editor CV ramah ATS 100% lokal di browser dengan Audit ATS otomatis, pratinjau A4 real-time, serta ekspor .docx dan PDF vektor.",
+  "name": "Papyrlocal",
+  "short_name": "Papyrlocal",
+  "description": "Your documents, your device. Free and open source. Editor CV ramah ATS 100% lokal di browser dengan Audit ATS otomatis, pratinjau A4 real-time, serta ekspor .docx dan PDF vektor.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

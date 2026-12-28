@@ -70,21 +70,26 @@ export function TopToolbar({
               />
             </svg>
           </div>
-          <div className="flex min-w-0 items-center gap-2">
-            <h1 className="truncate text-[14.5px] font-bold tracking-tight text-slate-900">
-              ATS CV Builder
-            </h1>
-            <span
-              className={`hidden items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold sm:inline-flex ${
-                isOffline
-                  ? "border-amber-200 bg-amber-50 text-amber-800"
-                  : "border-emerald-200 bg-emerald-50 text-emerald-800"
-              }`}
-              title="Seluruh pemrosesan CV berjalan 100% lokal di browser Anda."
-            >
-              {isOffline && <WifiSlash size={11} weight="bold" />}
-              <span>{isOffline ? "Offline Lokal" : "100% Lokal"}</span>
-            </span>
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <h1 className="truncate text-[14.5px] font-bold leading-tight tracking-tight text-slate-900">
+                Papyrlocal
+              </h1>
+              <span
+                className={`hidden items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold sm:inline-flex ${
+                  isOffline
+                    ? "border-amber-200 bg-amber-50 text-amber-800"
+                    : "border-emerald-200 bg-emerald-50 text-emerald-800"
+                }`}
+                title="Seluruh pemrosesan dokumen berjalan 100% lokal di perangkat Anda."
+              >
+                {isOffline && <WifiSlash size={11} weight="bold" />}
+                <span>{isOffline ? "Offline Lokal" : "100% Lokal"}</span>
+              </span>
+            </div>
+            <p className="hidden truncate text-[11px] font-medium leading-tight text-slate-600 sm:block">
+              Your documents, your device. Free and open source.
+            </p>
           </div>
         </div>
 

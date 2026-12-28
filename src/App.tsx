@@ -166,7 +166,7 @@ export function App() {
         if (lower.endsWith(".json")) {
           const parsed = normalizeCvData(JSON.parse(await file.text()));
           if (!parsed) {
-            throw new Error("Struktur JSON tidak sesuai skema ATS CV Builder.");
+            throw new Error("Struktur JSON tidak sesuai skema Papyrlocal.");
           }
           updateCv(parsed);
           showToast("Cadangan .json berhasil dimuat lokal.");

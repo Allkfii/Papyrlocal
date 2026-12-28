@@ -1,8 +1,10 @@
 import type { CvData, CvLanguage } from "../../types/cv";
 import { getDefaultCv, normalizeCvData } from "./defaults";
 
-export const STORAGE_KEY = "ats-cv-builder-local-v1";
-export const PREFS_KEY = "ats-cv-builder-prefs-v1";
+export const STORAGE_KEY = "papyrlocal-cv-v1";
+export const LEGACY_STORAGE_KEY = "ats-cv-builder-local-v1";
+export const PREFS_KEY = "papyrlocal-prefs-v1";
+export const LEGACY_PREFS_KEY = "ats-cv-builder-prefs-v1";
 
 export interface StudioPrefs {
   cvLang: CvLanguage;
@@ -16,7 +18,7 @@ const DEFAULT_PREFS: StudioPrefs = {
 
 export function loadCvState(): CvData {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = localStorage.getItem(STORAGE_KEY) ?? localStorage.getItem(LEGACY_STORAGE_KEY);
     if (!raw) return getDefaultCv();
     const normalized = normalizeCvData(JSON.parse(raw));
     if (normalized) return normalized;
@@ -42,7 +44,7 @@ export function saveCvState(cv: CvData): { ok: boolean; timeLabel: string } {
 
 export function loadStudioPrefs(): StudioPrefs {
   try {
-    const raw = localStorage.getItem(PREFS_KEY);
+    const raw = localStorage.getItem(PREFS_KEY) ?? localStorage.getItem(LEGACY_PREFS_KEY);
     if (!raw) return DEFAULT_PREFS;
     const parsed = JSON.parse(raw) as Partial<StudioPrefs>;
     const cvLang: CvLanguage = parsed.cvLang === "id" ? "id" : "en";

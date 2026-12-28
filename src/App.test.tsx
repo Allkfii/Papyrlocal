@@ -29,7 +29,8 @@ describe("App UI integration", () => {
       root.render(<App />);
     });
 
-    expect(container.textContent).toContain("ATS CV Builder");
+    expect(container.textContent).toContain("Papyrlocal");
+    expect(container.textContent).toContain("Your documents, your device. Free and open source.");
     expect(container.textContent).toContain("Audit Kesiapan ATS");
     expect(container.textContent).toContain("Skor 100/100");
     expect(container.querySelector(".cv-name")?.textContent).toBe("NAMA LENGKAP ANDA");

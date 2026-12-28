@@ -1,10 +1,15 @@
-# ATS CV Builder — Offline Web Studio
+# Papyrlocal
 
-Aplikasi web **ATS CV Builder** yang berjalan 100% di sisi klien (tanpa server, tanpa pelacakan, dan mendukung mode offline PWA). Dirancang untuk menyusun CV ramah Applicant Tracking System (ATS), memeriksa kesiapan ATS secara real-time, melihat pratinjau ukuran kertas A4 yang presisi, serta mengekspor file `.docx` (OpenXML murni) dan PDF vektor.
+> Your documents, your device. Free and open source.
+
+**Papyrlocal** adalah studio penyusun CV ramah ATS yang berjalan 100% di sisi klien (tanpa server, tanpa pelacakan, dan mendukung mode offline PWA). Dirancang untuk menyusun CV ramah Applicant Tracking System (ATS), memeriksa kesiapan ATS secara real-time, melihat pratinjau ukuran kertas A4 yang presisi, serta mengekspor file `.docx` (OpenXML murni) dan PDF vektor.
+
+- **Website Live:** https://allkfii.github.io/Papyrlocal/
+- **Repositori:** https://github.com/Allkfii/Papyrlocal
 
 ## Fitur Utama
 
-- **100% Lokal & Offline (PWA):** Data tersimpan otomatis di `localStorage` browser (`ats-cv-builder-local-v1`), lengkap dengan Service Worker agar tetap dapat dibuka tanpa koneksi internet setelah kunjungan pertama.
+- **100% Lokal & Offline (PWA):** Data tersimpan otomatis di `localStorage` browser (`papyrlocal-cv-v1`, dengan migrasi otomatis dari kunci lama `ats-cv-builder-local-v1`), lengkap dengan Service Worker agar tetap dapat dibuka tanpa koneksi internet setelah kunjungan pertama.
 - **Editor Terstruktur 8 Seksi:** Header & Kontak, Professional Summary, Education, Experience & Leadership, Selected Projects, Skills, Certifications & Licenses, serta Awards & Scholarships — dilengkapi navigasi seksi cepat dan tombol naik/turun urutan.
 - **Audit Kesiapan ATS Deterministik:** Memeriksa kelengkapan kontak, urutan kronologis terbalik pada pengalaman aktif, konsistensi format bulan (singkatan 3 huruf), kalimat pasif pada bullet, hingga verifikasi hitungan persentase metrik.
 - **Pratinjau A4 Real-Time:** Skala otomatis (`Fit Width`) atau zoom manual, dukungan label judul seksi CV `EN` / `ID`, dan indikator batas halaman 1 A4.
@@ -35,7 +40,4 @@ npm run preview     # Pratinjau hasil build produksi secara lokal
 
 ## Deploy ke Hosting Statis
 
-Konfigurasi Vite menggunakan `base: "./"` sehingga folder `dist/` hasil `npm run build` dapat langsung di-deploy ke layanan hosting statis mana pun:
-
-- **Vercel / Netlify / Cloudflare Pages:** Atur Build Command ke `npm run build` dan Output Directory ke `dist`.
-- **GitHub Pages:** Publikasikan isi folder `dist/` melalui GitHub Actions atau branch `gh-pages`.
+Konfigurasi Vite menggunakan `base: "./"` dan dilengkapi workflow [deploy.yml](.github/workflows/deploy.yml) untuk auto-test, build, dan deploy otomatis ke **GitHub Pages** setiap kali ada `push` ke branch `main`. Isi folder `dist/` juga kompatibel langsung untuk **Vercel**, **Netlify**, atau **Cloudflare Pages**.

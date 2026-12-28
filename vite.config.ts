@@ -39,7 +39,7 @@ function offlinePwaPlugin(): Plugin {
         hash.update(rel);
         hash.update(fs.readFileSync(path.join(outDir, rel)));
       }
-      const cacheName = `ats-cv-builder-${hash.digest("hex").slice(0, 10)}`;
+      const cacheName = `papyrlocal-${hash.digest("hex").slice(0, 10)}`;
       const precacheUrls = ["./", ...relFiles.map(rel => `./${rel}`)];
 
       const swCode = `const CACHE_NAME = ${JSON.stringify(cacheName)};
@@ -57,7 +57,13 @@ self.addEventListener("activate", event => {
       .keys()
       .then(keys =>
         Promise.all(
-          keys.filter(key => key.startsWith("ats-cv-builder-") && key !== CACHE_NAME).map(key => caches.delete(key))
+          keys
+            .filter(
+              key =>
+                (key.startsWith("papyrlocal-") || key.startsWith("ats-cv-builder-")) &&
+                key !== CACHE_NAME
+            )
+            .map(key => caches.delete(key))
         )
       )
       .then(() => self.clients.claim())

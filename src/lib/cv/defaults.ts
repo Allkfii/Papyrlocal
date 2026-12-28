@@ -97,10 +97,10 @@ export function getDefaultCv(): CvData {
     projects: [
       {
         id: uid(),
-        name: "Offline ATS CV Builder",
+        name: "Papyrlocal — Offline ATS CV Studio",
         techStack: "TypeScript, React, OpenXML, Client-Side Web App",
         date: "Dec 2026",
-        link: "github.com/username/ats-cv-builder",
+        link: "github.com/username/papyrlocal",
         bullets: [
           "Engineered a zero-server CV generator producing ATS-compliant .docx and vector PDF files locally."
         ]
