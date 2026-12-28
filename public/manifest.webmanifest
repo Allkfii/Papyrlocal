@@ -1,0 +1,30 @@
+{
+  "name": "ATS CV Builder — Offline Studio",
+  "short_name": "ATS CV Builder",
+  "description": "Editor CV ramah ATS 100% lokal di browser dengan Audit ATS otomatis, pratinjau A4 real-time, serta ekspor .docx dan PDF vektor.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "theme_color": "#0f172a",
+  "background_color": "#f4f6f9",
+  "icons": [
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

@@ -1,0 +1,221 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --studio-bg: #f4f6f9;
+    --studio-desk: #e7ebf0;
+    --studio-panel: #ffffff;
+    --studio-border: #dde2ea;
+    --studio-ink: #0f172a;
+    --studio-muted: #475569;
+    --studio-accent: #1d4ed8;
+  }
+
+  * {
+    box-sizing: border-box;
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  body {
+    margin: 0;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    background: var(--studio-bg);
+    color: var(--studio-ink);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+}
+
+/* ============================================================================
+   A4 ATS CV PAPER (Matches OpenXML .docx & Vector Print Geometry)
+   ============================================================================ */
+.cv-paper {
+  width: 210mm;
+  min-height: 297mm;
+  background: #ffffff;
+  color: #000000;
+  padding: 12.7mm 15mm;
+  box-shadow:
+    0 1px 3px rgba(15, 23, 42, 0.08),
+    0 12px 32px -8px rgba(15, 23, 42, 0.14);
+  font-family: Calibri, "Segoe UI", Arial, sans-serif;
+  font-size: 9.5pt;
+  line-height: 1.18;
+  position: relative;
+  text-align: left;
+  border-radius: 2px;
+}
+
+.cv-name {
+  font-size: 16pt;
+  font-weight: 700;
+  color: #000000;
+  margin: 0 0 2pt 0;
+  letter-spacing: 0.2pt;
+}
+
+.cv-headline {
+  font-size: 10pt;
+  color: #444444;
+  margin: 0 0 3pt 0;
+}
+
+.cv-contact {
+  font-size: 9pt;
+  color: #000000;
+  margin: 0 0 2pt 0;
+}
+
+.cv-contact-links {
+  font-size: 9pt;
+  color: #000000;
+  margin: 0 0 6pt 0;
+  padding-bottom: 4pt;
+  border-bottom: 0.75pt solid #cccccc;
+}
+
+.cv-sec-title {
+  font-size: 10.5pt;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: #000000;
+  border-bottom: 1pt solid #000000;
+  padding-bottom: 1.5pt;
+  margin: 9pt 0 4pt 0;
+  break-after: avoid;
+  page-break-after: avoid;
+}
+
+.cv-summary {
+  margin: 0 0 3pt 0;
+  text-align: left;
+}
+
+.cv-entry {
+  margin-bottom: 5pt;
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
+.cv-entry-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8pt;
+  margin-bottom: 1.5pt;
+  break-after: avoid;
+  page-break-after: avoid;
+}
+
+.cv-entry-left {
+  font-size: 9.8pt;
+}
+
+.cv-entry-role {
+  font-weight: 700;
+  color: #000000;
+}
+
+.cv-entry-org {
+  color: #444444;
+}
+
+.cv-entry-date {
+  font-size: 9.2pt;
+  color: #000000;
+  white-space: nowrap;
+}
+
+.cv-bullets {
+  margin: 0;
+  padding-left: 13pt;
+  list-style-type: disc;
+}
+
+.cv-bullets li {
+  margin-bottom: 1.5pt;
+}
+
+.cv-skill-row {
+  margin-bottom: 2pt;
+}
+
+.cv-skill-cat {
+  font-weight: 700;
+  color: #000000;
+}
+
+.page-break-guide {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 297mm;
+  border-top: 1.5px dashed #d97706;
+  pointer-events: none;
+}
+
+.page-break-guide span {
+  position: absolute;
+  right: 8px;
+  top: -18px;
+  font-size: 10px;
+  font-weight: 600;
+  background: #fef3c7;
+  color: #92400e;
+  padding: 2px 7px;
+  border-radius: 4px;
+  border: 1px solid #fcd34d;
+  font-family: system-ui, sans-serif;
+}
+
+/* ============================================================================
+   PURE ATS VECTOR PDF PRINT RULES
+   ============================================================================ */
+@page {
+  size: A4 portrait;
+  margin: 12.7mm 15mm;
+}
+
+@media print {
+  html,
+  body,
+  #root {
+    height: auto !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .print-root,
+  .print-preview-pane,
+  .print-paper-stage,
+  .print-paper-scaler {
+    display: block !important;
+    position: static !important;
+    width: 100% !important;
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    background: #ffffff !important;
+    transform: none !important;
+  }
+
+  .cv-paper {
+    width: 100% !important;
+    min-height: auto !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    box-shadow: none !important;
+    border-radius: 0 !important;
+  }
+}
