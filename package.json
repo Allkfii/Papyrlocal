@@ -2,6 +2,7 @@
   "name": "papyrlocal",
   "private": true,
   "version": "2.0.0",
+  "license": "MIT",
   "description": "Papyrlocal — Your documents, your device. Free and open source. Local-first offline ATS CV studio.",
   "type": "module",
   "scripts": {

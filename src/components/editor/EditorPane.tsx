@@ -1,6 +1,12 @@
-import { ArrowsInLineVertical, ArrowsOutLineVertical, Plus, WarningCircle } from "@phosphor-icons/react";
-import type { AuditIssue, CvCredential, CvData, CvSectionKey } from "../../types/cv";
-import { EDITOR_SECTION_META, uid } from "../../lib/cv/defaults";
+import {
+  ArrowsInLineVertical,
+  ArrowsOutLineVertical,
+  Plus,
+  WarningCircle,
+  WarningOctagon
+} from "@phosphor-icons/react";
+import type { AuditIssue, CvCredential, CvData, CvLanguage, CvSectionKey } from "../../types/cv";
+import { CV_SECTION_TITLES, EDITOR_SECTION_META, uid } from "../../lib/cv/defaults";
 import {
   BulletListEditor,
   FieldInput,
@@ -11,7 +17,13 @@ import {
 
 interface EditorPaneProps {
   cv: CvData;
+  cvLang: CvLanguage;
+  activeSection: CvSectionKey;
+  saveError: boolean;
+  hasTemplatePlaceholder: boolean;
   onChange: (next: CvData) => void;
+  onChangeWithUndo: (next: CvData, undoMessage: string) => void;
+  onClearAll: () => void;
   openSections: Record<CvSectionKey, boolean>;
   onToggleSection: (key: CvSectionKey) => void;
   onSetAllSections: (open: boolean) => void;
@@ -54,13 +66,21 @@ function SectionIssueNote({ items }: { items: AuditIssue[] }) {
 
 export function EditorPane({
   cv,
+  cvLang,
+  activeSection,
+  saveError,
+  hasTemplatePlaceholder,
   onChange,
+  onChangeWithUndo,
+  onClearAll,
   openSections,
   onToggleSection,
   onSetAllSections,
   onJumpToSection,
   issues
 }: EditorPaneProps) {
+  const sectionTitles = CV_SECTION_TITLES[cvLang];
+
   const issuesBySection = EDITOR_SECTION_META.reduce<Record<CvSectionKey, AuditIssue[]>>(
     (acc, meta) => {
       acc[meta.key] = issues.filter(i => i.section === meta.key);
@@ -106,6 +126,18 @@ export function EditorPane({
     });
   };
 
+  const nameError = !cv.header.fullName.trim() ? "Nama lengkap wajib diisi." : undefined;
+  const emailError =
+    cv.header.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cv.header.email.trim())
+      ? "Format email tidak valid."
+      : !cv.header.email.trim()
+        ? "Email wajib diisi."
+        : undefined;
+  const phoneError =
+    cv.header.phone.trim() && !cv.header.phone.trim().startsWith("+")
+      ? "Sebaiknya awali dengan kode negara (contoh: +62)."
+      : undefined;
+
   const credentialConfigs: Array<{
     key: "certifications" | "awards";
     title: string;
@@ -114,13 +146,13 @@ export function EditorPane({
   }> = [
     {
       key: "certifications",
-      title: "Certifications & Licenses",
+      title: sectionTitles.certifications,
       itemLabel: "Sertifikasi",
       addLabel: "Tambah Sertifikasi"
     },
     {
       key: "awards",
-      title: "Awards & Scholarships",
+      title: sectionTitles.awards,
       itemLabel: "Penghargaan",
       addLabel: "Tambah Penghargaan"
     }
@@ -128,8 +160,37 @@ export function EditorPane({
 
   return (
     <div className="flex flex-col gap-3 p-3 sm:p-4">
+      {saveError && (
+        <div
+          role="alert"
+          className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[12px] font-medium text-red-900"
+        >
+          <WarningOctagon size={16} weight="fill" className="mt-0.5 shrink-0 text-red-700" />
+          <span>
+            Gagal menyimpan ke penyimpanan lokal browser (kuota penuh atau diblokir). Unduh
+            cadangan <strong>.json</strong> agar perubahan Anda tidak hilang.
+          </span>
+        </div>
+      )}
+
+      {hasTemplatePlaceholder && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-blue-200 bg-blue-50/80 px-3 py-2 text-[12px] text-blue-950">
+          <span>
+            <strong>Data contoh aktif.</strong> Langsung ubah kolom di bawah atau mulai dari
+            lembar kosong.
+          </span>
+          <button
+            type="button"
+            onClick={onClearAll}
+            className="shrink-0 rounded-md border border-blue-300 bg-white px-2.5 py-1 text-[11.5px] font-semibold text-blue-800 transition-colors hover:bg-blue-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
+          >
+            Kosongkan &amp; Mulai Baru
+          </button>
+        </div>
+      )}
+
       {/* Quick Section Jump Bar */}
-      <div className="rounded-lg border border-slate-200 bg-white p-2 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+      <div className="rounded-lg border border-slate-200 bg-white p-2 shadow-[0_1px_2px_rgba(15,23,42,0.03)] lg:sticky lg:top-0 lg:z-10">
         <div className="mb-1.5 flex items-center justify-between px-1">
           <span className="text-[11px] font-bold tracking-wide text-slate-500 uppercase">
             Navigasi Seksi
@@ -137,7 +198,7 @@ export function EditorPane({
           <button
             type="button"
             onClick={() => onSetAllSections(!anyOpen)}
-            className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-semibold text-slate-700 transition-colors hover:bg-slate-100"
+            className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-semibold text-slate-700 transition-colors hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
           >
             {anyOpen ? (
               <>
@@ -156,15 +217,15 @@ export function EditorPane({
           {EDITOR_SECTION_META.map(meta => {
             const count = getCount(meta.key);
             const hasWarn = issuesBySection[meta.key].some(i => i.sev !== "info");
-            const isActive = openSections[meta.key];
+            const isActive = activeSection === meta.key;
             return (
               <button
                 key={meta.key}
                 type="button"
                 onClick={() => onJumpToSection(meta.key)}
-                className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-[11.5px] font-semibold transition-colors ${
+                className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-[11.5px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 ${
                   isActive
-                    ? "border-blue-200 bg-blue-50 text-blue-800"
+                    ? "border-blue-300 bg-blue-50 text-blue-800"
                     : "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
                 }`}
               >
@@ -197,6 +258,7 @@ export function EditorPane({
           label="Nama Lengkap"
           value={cv.header.fullName}
           placeholder="NAMA LENGKAP ANDA"
+          error={nameError}
           onChange={v => updateHeader("fullName", v)}
         />
         <FieldInput
@@ -217,6 +279,7 @@ export function EditorPane({
             type="tel"
             value={cv.header.phone}
             placeholder="+62 812 3456 7890"
+            error={phoneError}
             onChange={v => updateHeader("phone", v)}
           />
           <FieldInput
@@ -224,6 +287,7 @@ export function EditorPane({
             type="email"
             value={cv.header.email}
             placeholder="nama.anda@email.com"
+            error={emailError}
             onChange={v => updateHeader("email", v)}
           />
           <FieldInput
@@ -250,7 +314,7 @@ export function EditorPane({
       {/* 2. Professional Summary */}
       <SectionAccordion
         id="summary"
-        title="Professional Summary"
+        title={sectionTitles.summary}
         isOpen={openSections.summary}
         issueCount={issuesBySection.summary.filter(i => i.sev !== "info").length}
         onToggle={() => onToggleSection("summary")}
@@ -268,7 +332,7 @@ export function EditorPane({
       {/* 3. Education */}
       <SectionAccordion
         id="education"
-        title="Education"
+        title={sectionTitles.education}
         count={cv.education.length}
         isOpen={openSections.education}
         issueCount={issuesBySection.education.filter(i => i.sev !== "info").length}
@@ -288,7 +352,12 @@ export function EditorPane({
             total={cv.education.length}
             onMoveUp={() => onChange({ ...cv, education: moveInArray(cv.education, idx, -1) })}
             onMoveDown={() => onChange({ ...cv, education: moveInArray(cv.education, idx, 1) })}
-            onDelete={() => onChange({ ...cv, education: removeInArray(cv.education, idx) })}
+            onDelete={() =>
+              onChangeWithUndo(
+                { ...cv, education: removeInArray(cv.education, idx) },
+                `Pendidikan "${ed.degree || `#${idx + 1}`}" dihapus.`
+              )
+            }
           >
             <FieldInput
               label="Gelar / Program Studi"
@@ -336,9 +405,11 @@ export function EditorPane({
             </div>
             <BulletListEditor
               bullets={ed.bullets}
-              onChange={bullets =>
-                onChange({ ...cv, education: updateInArray(cv.education, idx, { bullets }) })
-              }
+              onChange={(bullets, removed) => {
+                const next = { ...cv, education: updateInArray(cv.education, idx, { bullets }) };
+                if (removed) onChangeWithUndo(next, "Poin pendidikan dihapus.");
+                else onChange(next);
+              }}
             />
           </ItemCardShell>
         ))}
@@ -361,7 +432,7 @@ export function EditorPane({
               ]
             })
           }
-          className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-[12px] font-semibold text-slate-800 transition-colors hover:bg-slate-100 active:scale-[0.98]"
+          className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-[12px] font-semibold text-slate-800 transition-colors hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 active:scale-[0.98]"
         >
           <Plus size={13} weight="bold" />
           <span>Tambah Pendidikan</span>
@@ -371,7 +442,7 @@ export function EditorPane({
       {/* 4. Experience & Leadership */}
       <SectionAccordion
         id="experience"
-        title="Experience & Leadership"
+        title={sectionTitles.experience}
         count={cv.experience.length}
         isOpen={openSections.experience}
         issueCount={issuesBySection.experience.filter(i => i.sev !== "info").length}
@@ -391,7 +462,12 @@ export function EditorPane({
             total={cv.experience.length}
             onMoveUp={() => onChange({ ...cv, experience: moveInArray(cv.experience, idx, -1) })}
             onMoveDown={() => onChange({ ...cv, experience: moveInArray(cv.experience, idx, 1) })}
-            onDelete={() => onChange({ ...cv, experience: removeInArray(cv.experience, idx) })}
+            onDelete={() =>
+              onChangeWithUndo(
+                { ...cv, experience: removeInArray(cv.experience, idx) },
+                `Pengalaman "${ex.role || `#${idx + 1}`}" dihapus.`
+              )
+            }
           >
             <FieldInput
               label="Jabatan / Peran"
@@ -433,13 +509,13 @@ export function EditorPane({
               />
               <FieldInput
                 label="Selesai (contoh: Dec 2026)"
-                value={ex.isCurrent ? "Present" : ex.endDate}
+                value={ex.isCurrent ? (cvLang === "id" ? "Sekarang" : "Present") : ex.endDate}
                 onChange={v =>
                   onChange({
                     ...cv,
                     experience: updateInArray(cv.experience, idx, {
                       endDate: v,
-                      isCurrent: /present/i.test(v)
+                      isCurrent: /present|sekarang|saat ini/i.test(v)
                     })
                   })
                 }
@@ -455,19 +531,29 @@ export function EditorPane({
                     ...cv,
                     experience: updateInArray(cv.experience, idx, {
                       isCurrent: checked,
-                      endDate: checked ? "Present" : ex.endDate === "Present" ? "" : ex.endDate
+                      endDate: checked
+                        ? "Present"
+                        : /^(present|sekarang|saat ini)$/i.test(ex.endDate)
+                          ? ""
+                          : ex.endDate
                     })
                   });
                 }}
                 className="h-4 w-4 rounded border-slate-300 text-blue-700 focus:ring-blue-700"
               />
-              <span>Masih aktif saat ini (Present)</span>
+              <span>
+                {cvLang === "id"
+                  ? "Masih aktif saat ini (Sekarang)"
+                  : "Masih aktif saat ini (Present)"}
+              </span>
             </label>
             <BulletListEditor
               bullets={ex.bullets}
-              onChange={bullets =>
-                onChange({ ...cv, experience: updateInArray(cv.experience, idx, { bullets }) })
-              }
+              onChange={(bullets, removed) => {
+                const next = { ...cv, experience: updateInArray(cv.experience, idx, { bullets }) };
+                if (removed) onChangeWithUndo(next, "Poin pengalaman dihapus.");
+                else onChange(next);
+              }}
             />
           </ItemCardShell>
         ))}
@@ -491,7 +577,7 @@ export function EditorPane({
               ]
             })
           }
-          className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-[12px] font-semibold text-slate-800 transition-colors hover:bg-slate-100 active:scale-[0.98]"
+          className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-[12px] font-semibold text-slate-800 transition-colors hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 active:scale-[0.98]"
         >
           <Plus size={13} weight="bold" />
           <span>Tambah Pengalaman</span>
@@ -501,7 +587,7 @@ export function EditorPane({
       {/* 5. Selected Projects */}
       <SectionAccordion
         id="projects"
-        title="Selected Projects"
+        title={sectionTitles.projects}
         count={cv.projects.length}
         isOpen={openSections.projects}
         issueCount={issuesBySection.projects.filter(i => i.sev !== "info").length}
@@ -521,7 +607,12 @@ export function EditorPane({
             total={cv.projects.length}
             onMoveUp={() => onChange({ ...cv, projects: moveInArray(cv.projects, idx, -1) })}
             onMoveDown={() => onChange({ ...cv, projects: moveInArray(cv.projects, idx, 1) })}
-            onDelete={() => onChange({ ...cv, projects: removeInArray(cv.projects, idx) })}
+            onDelete={() =>
+              onChangeWithUndo(
+                { ...cv, projects: removeInArray(cv.projects, idx) },
+                `Proyek "${pr.name || `#${idx + 1}`}" dihapus.`
+              )
+            }
           >
             <FieldInput
               label="Nama Proyek"
@@ -555,9 +646,11 @@ export function EditorPane({
             />
             <BulletListEditor
               bullets={pr.bullets}
-              onChange={bullets =>
-                onChange({ ...cv, projects: updateInArray(cv.projects, idx, { bullets }) })
-              }
+              onChange={(bullets, removed) => {
+                const next = { ...cv, projects: updateInArray(cv.projects, idx, { bullets }) };
+                if (removed) onChangeWithUndo(next, "Poin proyek dihapus.");
+                else onChange(next);
+              }}
             />
           </ItemCardShell>
         ))}
@@ -572,7 +665,7 @@ export function EditorPane({
               ]
             })
           }
-          className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-[12px] font-semibold text-slate-800 transition-colors hover:bg-slate-100 active:scale-[0.98]"
+          className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-[12px] font-semibold text-slate-800 transition-colors hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 active:scale-[0.98]"
         >
           <Plus size={13} weight="bold" />
           <span>Tambah Proyek</span>
@@ -582,7 +675,7 @@ export function EditorPane({
       {/* 6. Skills */}
       <SectionAccordion
         id="skills"
-        title="Skills"
+        title={sectionTitles.skills}
         count={cv.skills.length}
         isOpen={openSections.skills}
         issueCount={issuesBySection.skills.filter(i => i.sev !== "info").length}
@@ -603,7 +696,12 @@ export function EditorPane({
             total={cv.skills.length}
             onMoveUp={() => onChange({ ...cv, skills: moveInArray(cv.skills, idx, -1) })}
             onMoveDown={() => onChange({ ...cv, skills: moveInArray(cv.skills, idx, 1) })}
-            onDelete={() => onChange({ ...cv, skills: removeInArray(cv.skills, idx) })}
+            onDelete={() =>
+              onChangeWithUndo(
+                { ...cv, skills: removeInArray(cv.skills, idx) },
+                `Kategori skill "${sk.category || `#${idx + 1}`}" dihapus.`
+              )
+            }
           >
             <FieldInput
               label="Nama Kategori"
@@ -630,7 +728,7 @@ export function EditorPane({
               skills: [...cv.skills, { id: uid(), category: "", items: "" }]
             })
           }
-          className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-[12px] font-semibold text-slate-800 transition-colors hover:bg-slate-100 active:scale-[0.98]"
+          className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-[12px] font-semibold text-slate-800 transition-colors hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 active:scale-[0.98]"
         >
           <Plus size={13} weight="bold" />
           <span>Tambah Kategori Skill</span>
@@ -668,7 +766,10 @@ export function EditorPane({
                   onChange({ ...cv, [cfg.key]: moveInArray(items, idx, 1) })
                 }
                 onDelete={() =>
-                  onChange({ ...cv, [cfg.key]: removeInArray(items, idx) })
+                  onChangeWithUndo(
+                    { ...cv, [cfg.key]: removeInArray(items, idx) },
+                    `${cfg.itemLabel} "${it.title || `#${idx + 1}`}" dihapus.`
+                  )
                 }
               >
                 <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
@@ -713,7 +814,7 @@ export function EditorPane({
                   [cfg.key]: [...items, { id: uid(), title: "", issuer: "", detail: "" }]
                 })
               }
-              className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-[12px] font-semibold text-slate-800 transition-colors hover:bg-slate-100 active:scale-[0.98]"
+              className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-[12px] font-semibold text-slate-800 transition-colors hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 active:scale-[0.98]"
             >
               <Plus size={13} weight="bold" />
               <span>{cfg.addLabel}</span>

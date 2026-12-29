@@ -3,7 +3,9 @@ import { CV_SECTION_TITLES } from "../cv/defaults";
 import { buildZipStore } from "./zip";
 
 export function escXml(s: string): string {
+  // Strip XML 1.0 illegal control characters (e.g. U+000B vertical tab) before escaping.
   return String(s || "")
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\uFFFE\uFFFF]/g, "")
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
@@ -111,10 +113,11 @@ export function buildDocxBytes(cv: CvData, lang: CvLanguage = "en"): Uint8Array 
   }
 
   if (cv.experience.length) {
+    const presentLabel = lang === "id" ? "Sekarang" : "Present";
     body += pSec(labels.experience);
     cv.experience.forEach(ex => {
       const org = [ex.organization, ex.location].filter(Boolean).join(", ");
-      const dt = [ex.startDate, ex.isCurrent ? "Present" : ex.endDate].filter(Boolean).join(" - ");
+      const dt = [ex.startDate, ex.isCurrent ? presentLabel : ex.endDate].filter(Boolean).join(" - ");
       body += pHead(ex.role, org, dt);
       ex.bullets.filter(b => b.trim()).forEach(b => {
         body += pBullet(b);
@@ -176,17 +179,20 @@ export function buildDocxBytes(cv: CvData, lang: CvLanguage = "en"): Uint8Array 
   </w:body>
 </w:document>`;
 
+  const pageWord = lang === "id" ? "Halaman" : "Page";
+  const ofWord = lang === "id" ? "dari" : "of";
+
   const footerXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:ftr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
   <w:p>
     <w:pPr><w:jc w:val="right"/></w:pPr>
-    ${runXml((h.fullName || "CV") + "  |  Page ", 16, false, "444444")}
+    ${runXml((h.fullName || "CV") + `  |  ${pageWord} `, 16, false, "444444")}
     <w:r><w:fldChar w:fldCharType="begin"/></w:r>
     <w:r><w:instrText xml:space="preserve"> PAGE </w:instrText></w:r>
     <w:r><w:fldChar w:fldCharType="separate"/></w:r>
     ${runXml("1", 16, false, "444444")}
     <w:r><w:fldChar w:fldCharType="end"/></w:r>
-    ${runXml(" of ", 16, false, "444444")}
+    ${runXml(` ${ofWord} `, 16, false, "444444")}
     <w:r><w:fldChar w:fldCharType="begin"/></w:r>
     <w:r><w:instrText xml:space="preserve"> NUMPAGES </w:instrText></w:r>
     <w:r><w:fldChar w:fldCharType="separate"/></w:r>

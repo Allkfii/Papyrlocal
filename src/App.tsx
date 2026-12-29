@@ -1,8 +1,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { CheckCircle, MagnifyingGlassMinus, MagnifyingGlassPlus, Translate } from "@phosphor-icons/react";
+import {
+  CheckCircle,
+  MagnifyingGlassMinus,
+  MagnifyingGlassPlus,
+  Translate,
+  WarningOctagon,
+  WifiSlash
+} from "@phosphor-icons/react";
 import type { CvData, CvLanguage, CvSectionKey } from "./types/cv";
 import { getDefaultCv, getEmptyCv, normalizeCvData } from "./lib/cv/defaults";
 import {
+  LEGACY_PREFS_KEY,
+  LEGACY_STORAGE_KEY,
+  PREFS_KEY,
+  STORAGE_KEY,
   loadCvState,
   loadStudioPrefs,
   safeFileBase,
@@ -41,11 +52,13 @@ export function App() {
   const [prefs, setPrefs] = useState(() => loadStudioPrefs());
   const [layoutMode, setLayoutMode] = useState<DesktopLayoutMode>("split");
   const [mobileTab, setMobileTab] = useState<MobileTab>("editor");
+  const [activeSection, setActiveSection] = useState<CvSectionKey>("header");
   const [openSections, setOpenSections] = useState<Record<CvSectionKey, boolean>>(
     INITIAL_OPEN_SECTIONS
   );
   const [auditExpanded, setAuditExpanded] = useState(true);
   const [pageCount, setPageCount] = useState(1);
+  const [saveOk, setSaveOk] = useState(true);
   const [saveLabel, setSaveLabel] = useState("Tersimpan otomatis di browser.");
   const [toast, setToast] = useState<ToastState | null>(null);
   const [isOffline, setIsOffline] = useState(() =>
@@ -54,13 +67,17 @@ export function App() {
   const toastTimerRef = useRef<number | undefined>(undefined);
 
   const audit = useMemo(() => runAudit(cv), [cv]);
+  const hasTemplatePlaceholder = useMemo(
+    () => audit.issues.some(i => i.msg.includes("template placeholder")),
+    [audit.issues]
+  );
 
   const showToast = useCallback((message: string, undoSnapshot?: CvData) => {
     setToast({ message, undoSnapshot });
     window.clearTimeout(toastTimerRef.current);
     toastTimerRef.current = window.setTimeout(() => {
       setToast(null);
-    }, undoSnapshot ? 6000 : 3500);
+    }, undoSnapshot ? 6500 : 3500);
   }, []);
 
   useEffect(() => {
@@ -74,13 +91,51 @@ export function App() {
     };
   }, []);
 
-  const updateCv = useCallback((next: CvData) => {
-    setCv(next);
-    const res = saveCvState(next);
-    setSaveLabel(
-      res.ok ? `Tersimpan lokal pukul ${res.timeLabel}` : "Gagal menyimpan ke localStorage."
-    );
+  // Cross-tab synchronization so edits in one browser tab don't get silently overwritten
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if ((e.key === STORAGE_KEY || e.key === LEGACY_STORAGE_KEY) && e.newValue) {
+        try {
+          const parsed = normalizeCvData(JSON.parse(e.newValue));
+          if (parsed) {
+            setCv(parsed);
+            setSaveOk(true);
+            setSaveLabel("Disinkronkan dari tab lain.");
+          }
+        } catch {
+          // Ignore invalid JSON from external storage writes.
+        }
+      } else if ((e.key === PREFS_KEY || e.key === LEGACY_PREFS_KEY) && e.newValue) {
+        setPrefs(loadStudioPrefs());
+      }
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
   }, []);
+
+  const updateCv = useCallback(
+    (next: CvData) => {
+      setCv(next);
+      const res = saveCvState(next);
+      setSaveOk(res.ok);
+      if (res.ok) {
+        setSaveLabel(`Tersimpan lokal pukul ${res.timeLabel}`);
+      } else {
+        setSaveLabel("Gagal menyimpan ke penyimpanan browser.");
+        showToast("Penyimpanan browser penuh atau diblokir. Unduh cadangan .json.");
+      }
+    },
+    [showToast]
+  );
+
+  const updateCvWithUndo = useCallback(
+    (next: CvData, message: string) => {
+      const snapshot = cv;
+      updateCv(next);
+      showToast(message, snapshot);
+    },
+    [cv, updateCv, showToast]
+  );
 
   const updatePrefs = useCallback(
     (patch: Partial<{ cvLang: CvLanguage; zoomMode: "fit" | number }>) => {
@@ -94,6 +149,7 @@ export function App() {
   );
 
   const handleToggleSection = useCallback((key: CvSectionKey) => {
+    setActiveSection(key);
     setOpenSections(prev => ({ ...prev, [key]: !prev[key] }));
   }, []);
 
@@ -111,6 +167,7 @@ export function App() {
   }, []);
 
   const handleJumpToSection = useCallback((key: CvSectionKey) => {
+    setActiveSection(key);
     setOpenSections(prev => ({ ...prev, [key]: true }));
     setMobileTab("editor");
     setLayoutMode(prev => (prev === "preview" ? "split" : prev));
@@ -148,16 +205,12 @@ export function App() {
   }, [cv.header.fullName]);
 
   const handleLoadSample = useCallback(() => {
-    const snapshot = cv;
-    updateCv(getDefaultCv());
-    showToast("Data contoh CV dimuat ulang.", snapshot);
-  }, [cv, updateCv, showToast]);
+    updateCvWithUndo(getDefaultCv(), "Data contoh CV dimuat ulang.");
+  }, [updateCvWithUndo]);
 
   const handleClearAll = useCallback(() => {
-    const snapshot = cv;
-    updateCv(getEmptyCv());
-    showToast("Semua kolom dikosongkan.", snapshot);
-  }, [cv, updateCv, showToast]);
+    updateCvWithUndo(getEmptyCv(), "Semua kolom dikosongkan.");
+  }, [updateCvWithUndo]);
 
   const handleImportFile = useCallback(
     async (file: File) => {
@@ -168,13 +221,12 @@ export function App() {
           if (!parsed) {
             throw new Error("Struktur JSON tidak sesuai skema Papyrlocal.");
           }
-          updateCv(parsed);
-          showToast("Cadangan .json berhasil dimuat lokal.");
+          updateCvWithUndo(parsed, "Cadangan .json berhasil dimuat lokal.");
         } else if (lower.endsWith(".docx")) {
           const lines = await extractDocxLines(await file.arrayBuffer());
           const mapped = mapLinesToCv(lines);
-          updateCv(mapped);
-          showToast(
+          updateCvWithUndo(
+            mapped,
             `Berhasil membaca ${lines.length} baris .docx secara lokal. Rapikan kolom bila perlu.`
           );
         } else {
@@ -185,7 +237,7 @@ export function App() {
         showToast("Gagal impor: " + msg);
       }
     },
-    [updateCv, showToast]
+    [updateCvWithUndo, showToast]
   );
 
   const zoomPercentLabel =
@@ -193,7 +245,7 @@ export function App() {
 
   const stepZoom = (delta: number) => {
     const base = prefs.zoomMode === "fit" ? 1 : prefs.zoomMode;
-    const clamped = Math.min(1.4, Math.max(0.6, Math.round((base + delta) * 10) / 10));
+    const clamped = Math.min(1.4, Math.max(0.5, Math.round((base + delta) * 10) / 10));
     updatePrefs({ zoomMode: clamped });
   };
 
@@ -219,6 +271,21 @@ export function App() {
         onClearAll={handleClearAll}
       />
 
+      {/* Mobile Tagline & Offline Strip */}
+      <div className="no-print flex items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-3 py-1.5 text-[11px] font-medium text-slate-600 sm:hidden">
+        <span className="truncate">Your documents, your device. Free and open source.</span>
+        <span
+          className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[10.5px] font-semibold ${
+            isOffline
+              ? "border-amber-200 bg-amber-50 text-amber-800"
+              : "border-emerald-200 bg-emerald-50 text-emerald-800"
+          }`}
+        >
+          {isOffline && <WifiSlash size={10} weight="bold" />}
+          <span>{isOffline ? "Offline" : "100% Lokal"}</span>
+        </span>
+      </div>
+
       {/* Mobile / Tablet View Tabs */}
       <nav
         aria-label="Navigasi tampilan mobile"
@@ -235,7 +302,7 @@ export function App() {
             key={tabKey}
             type="button"
             onClick={() => setMobileTab(tabKey)}
-            className={`border-b-2 py-2.5 text-[12.5px] font-bold transition-colors ${
+            className={`border-b-2 py-2.5 text-[12.5px] font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-700 ${
               mobileTab === tabKey
                 ? "border-blue-700 text-blue-700"
                 : "border-transparent text-slate-600 hover:text-slate-900"
@@ -258,7 +325,13 @@ export function App() {
         >
           <EditorPane
             cv={cv}
+            cvLang={prefs.cvLang}
+            activeSection={activeSection}
+            saveError={!saveOk}
+            hasTemplatePlaceholder={hasTemplatePlaceholder}
             onChange={updateCv}
+            onChangeWithUndo={updateCvWithUndo}
+            onClearAll={handleClearAll}
             openSections={openSections}
             onToggleSection={handleToggleSection}
             onSetAllSections={handleSetAllSections}
@@ -269,14 +342,18 @@ export function App() {
 
         {/* Preview & ATS Audit Pane */}
         <div
-          className={`print-preview-pane flex flex-col items-center gap-3 bg-[#e7ebf0] p-3 sm:p-4 lg:h-full lg:overflow-y-auto ${
+          className={`print-preview-pane flex flex-col items-center gap-3 bg-[#e7ebf0] p-3 sm:p-4 lg:h-full lg:overflow-y-auto print:block ${
             mobileTab === "editor" ? "hidden" : "flex"
           } ${showPreviewDesktop ? "lg:flex" : "lg:hidden"}`}
         >
           {/* Status & Preview Controls Bar */}
           <div className="no-print flex w-full max-w-[210mm] flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-[12px] shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
-            <div className="flex items-center gap-2 text-slate-600">
-              <CheckCircle size={15} weight="fill" className="shrink-0 text-emerald-600" />
+            <div className={`flex items-center gap-2 ${saveOk ? "text-slate-600" : "text-red-700"}`}>
+              {saveOk ? (
+                <CheckCircle size={15} weight="fill" className="shrink-0 text-emerald-600" />
+              ) : (
+                <WarningOctagon size={15} weight="fill" className="shrink-0 text-red-700" />
+              )}
               <span className="truncate font-medium">{saveLabel}</span>
             </div>
 
@@ -286,19 +363,19 @@ export function App() {
                 type="button"
                 onClick={() => updatePrefs({ cvLang: prefs.cvLang === "en" ? "id" : "en" })}
                 title="Ubah bahasa judul seksi CV (EN / ID)"
-                className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-[11.5px] font-semibold text-slate-700 transition-colors hover:bg-slate-100"
+                className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-[11.5px] font-semibold text-slate-700 transition-colors hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
               >
                 <Translate size={13} weight="bold" />
                 <span>CV: {prefs.cvLang.toUpperCase()}</span>
               </button>
 
-              {/* Zoom Controls (Desktop / Tablet) */}
-              <div className="hidden items-center rounded-md border border-slate-200 bg-slate-50 sm:inline-flex">
+              {/* Zoom Controls (Available on Mobile & Desktop) */}
+              <div className="inline-flex items-center rounded-md border border-slate-200 bg-slate-50">
                 <button
                   type="button"
                   onClick={() => stepZoom(-0.1)}
                   aria-label="Perkecil pratinjau"
-                  className="px-1.5 py-1 text-slate-600 hover:text-slate-900"
+                  className="px-2 py-1 text-slate-600 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
                 >
                   <MagnifyingGlassMinus size={13} weight="bold" />
                 </button>
@@ -306,7 +383,7 @@ export function App() {
                   type="button"
                   onClick={() => updatePrefs({ zoomMode: "fit" })}
                   title="Reset skala ke Fit Width"
-                  className="border-x border-slate-200 px-2 py-1 text-[11.5px] font-semibold tabular-nums text-slate-700 hover:bg-slate-100"
+                  className="border-x border-slate-200 px-2 py-1 text-[11.5px] font-semibold tabular-nums text-slate-700 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
                 >
                   {zoomPercentLabel}
                 </button>
@@ -314,7 +391,7 @@ export function App() {
                   type="button"
                   onClick={() => stepZoom(0.1)}
                   aria-label="Perbesar pratinjau"
-                  className="px-1.5 py-1 text-slate-600 hover:text-slate-900"
+                  className="px-2 py-1 text-slate-600 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
                 >
                   <MagnifyingGlassPlus size={13} weight="bold" />
                 </button>
@@ -344,7 +421,11 @@ export function App() {
           </div>
 
           {/* Live A4 Paper */}
-          <div className={`w-full ${mobileTab === "audit" ? "hidden lg:block" : "block"}`}>
+          <div
+            className={`w-full print:block ${
+              mobileTab === "audit" ? "hidden lg:block" : "block"
+            }`}
+          >
             <A4PaperPreview
               cv={cv}
               cvLang={prefs.cvLang}
@@ -370,7 +451,7 @@ export function App() {
                 if (toast.undoSnapshot) updateCv(toast.undoSnapshot);
                 setToast(null);
               }}
-              className="shrink-0 rounded bg-blue-600 px-2 py-0.5 text-[11.5px] font-bold text-white hover:bg-blue-500"
+              className="shrink-0 rounded bg-blue-600 px-2.5 py-1 text-[11.5px] font-bold text-white hover:bg-blue-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
             >
               Urungkan
             </button>

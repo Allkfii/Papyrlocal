@@ -6,6 +6,7 @@
 
 - **Website Live:** https://allkfii.github.io/Papyrlocal/
 - **Repositori:** https://github.com/Allkfii/Papyrlocal
+- **Lisensi:** [MIT License](LICENSE)
 
 ## Fitur Utama
 

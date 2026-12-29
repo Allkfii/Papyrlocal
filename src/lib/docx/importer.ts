@@ -102,7 +102,9 @@ function parseCredentialBullet(line: string): CvCredential {
 }
 
 function looksLikeContactLine(line: string): boolean {
-  return /@|linkedin\.com|github\.com|\+\d|\|/.test(line);
+  return /@|linkedin\.com|github\.com|https?:\/\/|(\+|\b0)\d[\d\s-]{7,15}\d|(^|\s|\|)[\w.-]+\.(com|id|dev|io|org|net|co)\b/i.test(
+    line
+  );
 }
 
 export function mapLinesToCv(lines: string[]): CvData {
@@ -182,7 +184,7 @@ export function mapLinesToCv(lines: string[]): CvData {
         const { leftBold, leftMuted, rightDate } = parseEntryLine(trimmed);
         const { org, location } = splitOrgAndLocation(leftMuted);
         const { startDate, endDate } = splitDateRange(rightDate);
-        const isCurrent = /present/i.test(rightDate || trimmed);
+        const isCurrent = /present|sekarang|saat ini/i.test(rightDate || trimmed);
         next.experience.push({
           id: uid(),
           role: leftBold,

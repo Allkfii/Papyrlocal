@@ -1,8 +1,8 @@
-import type { ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, CaretDown, Plus, Trash } from "@phosphor-icons/react";
 
 const INPUT_BASE_CLASS =
-  "w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-[13px] text-slate-900 placeholder:text-slate-500 transition-colors focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/15";
+  "w-full rounded-md border bg-white px-2.5 py-1.5 text-[13px] text-slate-900 placeholder:text-slate-500 transition-colors focus:outline-none focus:ring-2";
 
 interface FieldInputProps {
   label: string;
@@ -10,9 +10,18 @@ interface FieldInputProps {
   onChange: (value: string) => void;
   placeholder?: string;
   type?: "text" | "email" | "tel";
+  error?: string;
 }
 
-export function FieldInput({ label, value, onChange, placeholder, type = "text" }: FieldInputProps) {
+export function FieldInput({
+  label,
+  value,
+  onChange,
+  placeholder,
+  type = "text",
+  error
+}: FieldInputProps) {
+  const errId = useId();
   return (
     <label className="block space-y-1">
       <span className="block text-[11.5px] font-semibold text-slate-700">{label}</span>
@@ -20,9 +29,20 @@ export function FieldInput({ label, value, onChange, placeholder, type = "text" 
         type={type}
         value={value}
         placeholder={placeholder}
+        aria-invalid={Boolean(error)}
+        aria-describedby={error ? errId : undefined}
         onChange={e => onChange(e.target.value)}
-        className={INPUT_BASE_CLASS}
+        className={`${INPUT_BASE_CLASS} ${
+          error
+            ? "border-red-400 focus:border-red-600 focus:ring-red-600/15"
+            : "border-slate-300 focus:border-blue-700 focus:ring-blue-700/15"
+        }`}
       />
+      {error && (
+        <span id={errId} className="block text-[11px] font-medium text-red-700">
+          {error}
+        </span>
+      )}
     </label>
   );
 }
@@ -33,6 +53,7 @@ interface FieldTextareaProps {
   onChange: (value: string) => void;
   placeholder?: string;
   rows?: number;
+  error?: string;
 }
 
 export function FieldTextarea({
@@ -40,8 +61,10 @@ export function FieldTextarea({
   value,
   onChange,
   placeholder,
-  rows = 3
+  rows = 3,
+  error
 }: FieldTextareaProps) {
+  const errId = useId();
   return (
     <label className="block space-y-1">
       <span className="block text-[11.5px] font-semibold text-slate-700">{label}</span>
@@ -49,9 +72,20 @@ export function FieldTextarea({
         rows={rows}
         value={value}
         placeholder={placeholder}
+        aria-invalid={Boolean(error)}
+        aria-describedby={error ? errId : undefined}
         onChange={e => onChange(e.target.value)}
-        className={`${INPUT_BASE_CLASS} min-h-[68px] resize-y leading-relaxed`}
+        className={`${INPUT_BASE_CLASS} min-h-[68px] resize-y leading-relaxed ${
+          error
+            ? "border-red-400 focus:border-red-600 focus:ring-red-600/15"
+            : "border-slate-300 focus:border-blue-700 focus:ring-blue-700/15"
+        }`}
       />
+      {error && (
+        <span id={errId} className="block text-[11px] font-medium text-red-700">
+          {error}
+        </span>
+      )}
     </label>
   );
 }
@@ -78,7 +112,7 @@ export function SectionAccordion({
   return (
     <section
       id={`section-${id}`}
-      className="rounded-lg border border-slate-200 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
+      className="scroll-mt-28 rounded-lg border border-slate-200 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)] lg:scroll-mt-24"
     >
       <button
         type="button"
@@ -143,7 +177,7 @@ export function ItemCardShell({
               disabled={index === 0}
               title="Pindah ke atas"
               aria-label="Pindah ke atas"
-              className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-slate-200 bg-white text-slate-700 transition-colors hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-slate-200 bg-white text-slate-700 transition-colors hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 disabled:cursor-not-allowed disabled:opacity-40 sm:h-7 sm:w-7"
             >
               <ArrowUp size={13} weight="bold" />
             </button>
@@ -155,7 +189,7 @@ export function ItemCardShell({
               disabled={index >= total - 1}
               title="Pindah ke bawah"
               aria-label="Pindah ke bawah"
-              className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-slate-200 bg-white text-slate-700 transition-colors hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-slate-200 bg-white text-slate-700 transition-colors hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 disabled:cursor-not-allowed disabled:opacity-40 sm:h-7 sm:w-7"
             >
               <ArrowDown size={13} weight="bold" />
             </button>
@@ -165,7 +199,7 @@ export function ItemCardShell({
             onClick={onDelete}
             title="Hapus entri"
             aria-label="Hapus entri"
-            className="inline-flex h-7 items-center gap-1 rounded-md border border-red-200 bg-white px-2 text-[11.5px] font-semibold text-red-700 transition-colors hover:bg-red-50"
+            className="ml-1 inline-flex h-9 items-center gap-1 rounded-md border border-red-200 bg-white px-2.5 text-[11.5px] font-semibold text-red-700 transition-colors hover:bg-red-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600 sm:h-7 sm:px-2"
           >
             <Trash size={13} weight="bold" />
             <span>Hapus</span>
@@ -179,7 +213,7 @@ export function ItemCardShell({
 
 interface BulletListEditorProps {
   bullets: string[];
-  onChange: (nextBullets: string[]) => void;
+  onChange: (nextBullets: string[], removedNonEmptyBullet?: string) => void;
 }
 
 export function BulletListEditor({ bullets, onChange }: BulletListEditorProps) {
@@ -189,8 +223,22 @@ export function BulletListEditor({ bullets, onChange }: BulletListEditorProps) {
     onChange(next);
   };
 
+  const moveAt = (idx: number, dir: -1 | 1) => {
+    const target = idx + dir;
+    if (target < 0 || target >= bullets.length) return;
+    const next = [...bullets];
+    const tmp = next[idx];
+    next[idx] = next[target];
+    next[target] = tmp;
+    onChange(next);
+  };
+
   const removeAt = (idx: number) => {
-    onChange(bullets.filter((_, i) => i !== idx));
+    const targetVal = bullets[idx] ?? "";
+    onChange(
+      bullets.filter((_, i) => i !== idx),
+      targetVal.trim() ? targetVal : undefined
+    );
   };
 
   return (
@@ -206,23 +254,49 @@ export function BulletListEditor({ bullets, onChange }: BulletListEditorProps) {
             value={bTxt}
             placeholder="Contoh: Built responsive UI in React, reducing load time by 35%."
             onChange={e => updateAt(bi, e.target.value)}
-            className={`${INPUT_BASE_CLASS} min-h-[44px] resize-y text-[12.5px]`}
+            className={`${INPUT_BASE_CLASS} min-h-[44px] flex-1 resize-y border-slate-300 text-[12.5px] focus:border-blue-700 focus:ring-blue-700/15`}
           />
-          <button
-            type="button"
-            onClick={() => removeAt(bi)}
-            title="Hapus poin"
-            aria-label="Hapus poin"
-            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-red-200 bg-white text-red-700 transition-colors hover:bg-red-50"
-          >
-            <Trash size={13} weight="bold" />
-          </button>
+          <div className="flex shrink-0 flex-col gap-1 sm:flex-row">
+            {bullets.length > 1 && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => moveAt(bi, -1)}
+                  disabled={bi === 0}
+                  title="Naikkan poin"
+                  aria-label="Naikkan poin"
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-slate-200 bg-white text-slate-700 transition-colors hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  <ArrowUp size={12} weight="bold" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => moveAt(bi, 1)}
+                  disabled={bi >= bullets.length - 1}
+                  title="Turunkan poin"
+                  aria-label="Turunkan poin"
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-slate-200 bg-white text-slate-700 transition-colors hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  <ArrowDown size={12} weight="bold" />
+                </button>
+              </>
+            )}
+            <button
+              type="button"
+              onClick={() => removeAt(bi)}
+              title="Hapus poin"
+              aria-label="Hapus poin"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-red-200 bg-white text-red-700 transition-colors hover:bg-red-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600"
+            >
+              <Trash size={13} weight="bold" />
+            </button>
+          </div>
         </div>
       ))}
       <button
         type="button"
         onClick={() => onChange([...bullets, ""])}
-        className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2.5 py-1 text-[11.5px] font-semibold text-slate-800 transition-colors hover:bg-slate-100 active:scale-[0.98]"
+        className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-[11.5px] font-semibold text-slate-800 transition-colors hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 active:scale-[0.98]"
       >
         <Plus size={12} weight="bold" />
         <span>Tambah Poin</span>

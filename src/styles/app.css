@@ -154,7 +154,6 @@
   position: absolute;
   left: 0;
   right: 0;
-  top: 297mm;
   border-top: 1.5px dashed #d97706;
   pointer-events: none;
 }
@@ -217,5 +216,6 @@
     margin: 0 !important;
     box-shadow: none !important;
     border-radius: 0 !important;
+    transform: none !important;
   }
 }

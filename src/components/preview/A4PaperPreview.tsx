@@ -9,8 +9,24 @@ interface A4PaperPreviewProps {
   onPageCountChange: (pages: number) => void;
 }
 
-const A4_WIDTH_PX = 793.7;
-const A4_HEIGHT_PX = 1122.5;
+const PX_PER_MM = 96 / 25.4;
+const A4_WIDTH_MM = 210;
+const A4_HEIGHT_MM = 297;
+const MARGIN_Y_MM = 12.7;
+const PRINTABLE_HEIGHT_MM = A4_HEIGHT_MM - MARGIN_Y_MM * 2; // 271.6mm
+
+const A4_WIDTH_PX = A4_WIDTH_MM * PX_PER_MM; // ~793.7px
+const A4_HEIGHT_PX = A4_HEIGHT_MM * PX_PER_MM; // ~1122.5px
+const MARGIN_Y_TOTAL_PX = MARGIN_Y_MM * 2 * PX_PER_MM; // ~96px
+const PRINTABLE_HEIGHT_PX = PRINTABLE_HEIGHT_MM * PX_PER_MM; // ~1026.5px
+
+export function computeA4PageCount(paperScrollHeightPx: number): number {
+  if (!paperScrollHeightPx || paperScrollHeightPx <= A4_HEIGHT_PX + 2) {
+    return 1;
+  }
+  const contentHeightPx = Math.max(0, paperScrollHeightPx - MARGIN_Y_TOTAL_PX);
+  return Math.max(1, Math.ceil((contentHeightPx - 2) / PRINTABLE_HEIGHT_PX));
+}
 
 export function A4PaperPreview({
   cv,
@@ -25,6 +41,7 @@ export function A4PaperPreview({
   const [pages, setPages] = useState(1);
 
   const labels = CV_SECTION_TITLES[cvLang];
+  const presentLabel = cvLang === "id" ? "Sekarang" : "Present";
   const h = cv.header;
   const contact1 = [h.location, h.phone, h.email].filter(v => v && v.trim()).join("  |  ");
   const contact2 = [h.linkedin, h.github, h.portfolio].filter(v => v && v.trim()).join("  |  ");
@@ -34,6 +51,7 @@ export function A4PaperPreview({
     if (!stage || typeof ResizeObserver === "undefined") return;
 
     const updateFit = () => {
+      if (!stage.clientWidth) return;
       const available = Math.max(240, stage.clientWidth - 8);
       setFitScale(Math.min(1, available / A4_WIDTH_PX));
     };
@@ -47,11 +65,21 @@ export function A4PaperPreview({
   useLayoutEffect(() => {
     const el = paperRef.current;
     if (!el) return;
-    const hPx = el.scrollHeight;
-    setPaperHeightPx(hPx);
-    const nextPages = Math.max(1, Math.ceil((hPx - 12) / A4_HEIGHT_PX));
-    setPages(nextPages);
-    onPageCountChange(nextPages);
+
+    const measure = () => {
+      const hPx = el.scrollHeight;
+      if (!hPx) return;
+      setPaperHeightPx(hPx);
+      const nextPages = computeA4PageCount(hPx);
+      setPages(nextPages);
+      onPageCountChange(nextPages);
+    };
+
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
   }, [cv, cvLang, onPageCountChange]);
 
   const activeScale = zoomMode === "fit" ? fitScale : zoomMode;
@@ -61,10 +89,10 @@ export function A4PaperPreview({
   return (
     <div
       ref={stageRef}
-      className="print-paper-stage flex w-full justify-center overflow-x-auto pb-6"
+      className="print-paper-stage w-full overflow-x-auto pb-6"
     >
       <div
-        className="print-paper-scaler relative shrink-0"
+        className="print-paper-scaler relative mx-auto"
         style={{
           width: `${scaledWidth}px`,
           height: `${scaledHeight}px`
@@ -124,7 +152,7 @@ export function A4PaperPreview({
               <div className="cv-sec-title">{labels.experience}</div>
               {cv.experience.map(ex => {
                 const org = [ex.organization, ex.location].filter(Boolean).join(", ");
-                const endTxt = ex.isCurrent ? "Present" : ex.endDate;
+                const endTxt = ex.isCurrent ? presentLabel : ex.endDate;
                 const dt = [ex.startDate, endTxt].filter(Boolean).join(" - ");
                 const nonEmptyBullets = ex.bullets.filter(b => b.trim());
                 return (
@@ -221,11 +249,19 @@ export function A4PaperPreview({
             </>
           )}
 
-          {pages > 1 && (
-            <div className="page-break-guide no-print">
-              <span>Batas Halaman 1 (A4)</span>
-            </div>
-          )}
+          {Array.from({ length: Math.max(0, pages - 1) }, (_, idx) => {
+            const pageNum = idx + 1;
+            const guideTopMm = MARGIN_Y_MM + pageNum * PRINTABLE_HEIGHT_MM;
+            return (
+              <div
+                key={pageNum}
+                className="page-break-guide no-print"
+                style={{ top: `${guideTopMm.toFixed(1)}mm` }}
+              >
+                <span>Batas Halaman {pageNum} (A4)</span>
+              </div>
+            );
+          })}
         </div>
       </div>
     </div>
