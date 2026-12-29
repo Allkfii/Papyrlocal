@@ -13,6 +13,13 @@ colors:
   status-pass: "#047857"
   status-warn: "#b45309"
   status-danger: "#b91c1c"
+  a4-ink: "#000000"
+  a4-muted: "#444444"
+  a4-rule: "#cccccc"
+  guide-amber-bg: "#fef3c7"
+  guide-amber-border: "#fcd34d"
+  guide-amber-line: "#d97706"
+  guide-amber-ink: "#92400e"
 typography:
   title:
     fontFamily: "system-ui, -apple-system, Segoe UI, Roboto, sans-serif"
@@ -29,6 +36,31 @@ typography:
     fontSize: "0.8125rem"
     fontWeight: 400
     lineHeight: 1.5
+  control:
+    fontFamily: "system-ui, -apple-system, Segoe UI, Roboto, sans-serif"
+    fontSize: "12px"
+    fontWeight: 600
+    lineHeight: 1.35
+  label:
+    fontFamily: "system-ui, -apple-system, Segoe UI, Roboto, sans-serif"
+    fontSize: "11.5px"
+    fontWeight: 600
+    lineHeight: 1.35
+  caption:
+    fontFamily: "system-ui, -apple-system, Segoe UI, Roboto, sans-serif"
+    fontSize: "11px"
+    fontWeight: 500
+    lineHeight: 1.35
+  micro:
+    fontFamily: "system-ui, -apple-system, Segoe UI, Roboto, sans-serif"
+    fontSize: "10.5px"
+    fontWeight: 600
+    lineHeight: 1.25
+  guide:
+    fontFamily: "system-ui, -apple-system, Segoe UI, Roboto, sans-serif"
+    fontSize: "10px"
+    fontWeight: 600
+    lineHeight: 1.2
   a4-document:
     fontFamily: "Calibri, Segoe UI, Arial, sans-serif"
     fontSize: "9.5pt"
@@ -36,6 +68,8 @@ typography:
     lineHeight: 1.18
 rounded:
   paper: "1px"
+  tether: "2px"
+  badge: "3px"
   control: "6px"
   panel: "8px"
 spacing:
@@ -114,7 +148,7 @@ Surfaces remain flat at rest and communicate hierarchy via 1px hairline borders.
 
 ## Components
 
-- **Top Instrument Console:** Single-line `56px` bar containing the Papyrlocal mark, Multi-CV `DocumentSwitcher`, desktop mode switch, `Impor`, `.docx`, `PDF`, and keyboard-accessible `⋯` menu (`role="menu"`).
+- **Top Instrument Console:** Single-line `56px` bar containing the Papyrlocal lockup logo image (`public/logo-papyrlocal.png`, never rendered as plain text), Multi-CV `DocumentSwitcher`, desktop mode switch, `Impor`, `.docx`, `PDF`, and keyboard-accessible `⋯` menu (`role="menu"`).
 - **Document Switcher (`DocumentSwitcher`):** Popover folio for switching, creating (blank or sample), duplicating, inline-renaming, and deleting local CVs with Undo.
 - **Tethered A4 Proof (`A4PaperPreview`):** `ResizeObserver`-measured A4 canvas with screen-only two-way section click tethers and accurate multi-page print break guides (`12.7mm + k * 271.6mm`).
 - **Editor Entry Rails (`ItemCardShell` & `BulletListEditor`):** Flat `border-l-2` grouped entries with `40px` mobile touch targets and separated outline delete buttons.
@@ -122,6 +156,7 @@ Surfaces remain flat at rest and communicate hierarchy via 1px hairline borders.
 ## Do's and Don'ts
 
 ### Do:
+- **Do** render the "Papyrlocal" brand name using the official logo image (`public/logo-papyrlocal.png`) in the header, footer, and brand placements, keeping plain text only for subtitles and explanatory copy.
 - **Do** keep destructive actions (`Kosongkan`, `Hapus`) separated with explicit borders/dividers and backed by multi-step Undo (`Urungkan`).
 - **Do** strip all screen-only `.cv-tether-block` and `.drafting-well` styling inside `@media print` and enforce `transform: none !important` on `.cv-paper`.
 

@@ -31,7 +31,10 @@ describe("App UI integration", () => {
       root.render(<App />);
     });
 
-    expect(container.textContent).toContain("Papyrlocal");
+    const logoImgs = container.querySelectorAll<HTMLImageElement>('img[alt="Papyrlocal"]');
+    expect(logoImgs.length).toBeGreaterThanOrEqual(2);
+    expect(logoImgs[0]?.getAttribute("src")).toContain("logo-papyrlocal.png");
+    expect(container.querySelector("h1")?.textContent?.trim()).toBe("");
     expect(container.textContent).toContain("Your documents, your device. Free and open source.");
     expect(container.textContent).toContain("Audit Kesiapan ATS");
     expect(container.textContent).toContain("Skor 80/100");

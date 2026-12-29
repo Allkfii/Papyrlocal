@@ -961,10 +961,16 @@ export function EditorPane({
       })}
 
       <footer className="flex flex-wrap items-center justify-between gap-2 bg-[#f6f7f9] px-4 py-3 text-[11.5px] text-slate-600">
-        <span>
-          <strong className="font-semibold text-slate-800">Papyrlocal</strong> — Your documents,
-          your device. Free and open source.
-        </span>
+        <div className="flex flex-wrap items-center gap-2">
+          <img
+            src="./logo-papyrlocal.png"
+            alt="Papyrlocal"
+            width={51}
+            height={22}
+            className="h-[22px] w-auto select-none object-contain"
+          />
+          <span>Your documents, your device. Free and open source.</span>
+        </div>
         <a
           href="https://github.com/Allkfii/Papyrlocal"
           target="_blank"

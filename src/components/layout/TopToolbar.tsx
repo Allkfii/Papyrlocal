@@ -117,18 +117,16 @@ export function TopToolbar({
       <div className="mx-auto flex h-14 max-w-[1680px] items-center justify-between gap-2 px-3 sm:px-4">
         {/* Brand + Folio Switcher */}
         <div className="flex min-w-0 items-center gap-2.5">
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-slate-900 text-white shadow-xs">
-            <svg viewBox="0 0 24 24" className="h-4.5 w-4.5" aria-hidden="true">
-              <path
-                fill="currentColor"
-                d="M6 2h8l5 5v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zm7 1.5V8h4.5L13 3.5zM7.5 11h9v1.6h-9V11zm0 3.2h9v1.6h-9v-1.6zm0 3.2h6v1.6h-6v-1.6z"
-              />
-            </svg>
-          </div>
           <div className="min-w-0">
             <div className="flex items-center gap-2">
-              <h1 className="shrink-0 text-[14.5px] font-bold leading-tight tracking-tight text-slate-900">
-                Papyrlocal
+              <h1 className="m-0 flex shrink-0 items-center">
+                <img
+                  src="./logo-papyrlocal.png"
+                  alt="Papyrlocal"
+                  width={74}
+                  height={32}
+                  className="h-7.5 w-auto select-none object-contain sm:h-8"
+                />
               </h1>
               <span
                 className={`hidden items-center gap-1 rounded border px-1.5 py-0.5 text-[10.5px] font-semibold xl:inline-flex ${

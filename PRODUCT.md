@@ -39,7 +39,7 @@ web
 - **Nama:** Papyrlocal
 - **Tagline:** Your documents, your device. Free and open source.
 - **Lisensi:** MIT License (`https://github.com/Allkfii/Papyrlocal`)
-- **Ikon & Aset:** Menggunakan logo/ikon dokumen khas Papyrlocal (`public/favicon.svg`, `icon-192.png`, `icon-512.png`).
+- **Ikon & Aset:** Menggunakan logo resmi Papyrlocal (ikon burung & kipas papirus serta lockup `Papyrlocal`: `public/logo-papyrlocal.png`, `public/favicon.png`, `icon-192.png`, `icon-512.png`, `apple-touch-icon.png`). Setiap tampilan nama merek "Papyrlocal" di UI (header maupun bagian lain selain subjudul/teks penjelasan) wajib menggunakan gambar logo, bukan teks biasa.
 
 ## Evidence on Hand
 
