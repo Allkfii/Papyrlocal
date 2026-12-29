@@ -1,11 +1,13 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import type { CvData, CvLanguage } from "../../types/cv";
+import type { CvData, CvLanguage, CvSectionKey } from "../../types/cv";
 import { CV_SECTION_TITLES } from "../../lib/cv/defaults";
 
 interface A4PaperPreviewProps {
   cv: CvData;
   cvLang: CvLanguage;
   zoomMode: "fit" | number;
+  activeSection: CvSectionKey;
+  onSelectSection: (section: CvSectionKey) => void;
   onPageCountChange: (pages: number) => void;
 }
 
@@ -32,6 +34,8 @@ export function A4PaperPreview({
   cv,
   cvLang,
   zoomMode,
+  activeSection,
+  onSelectSection,
   onPageCountChange
 }: A4PaperPreviewProps) {
   const stageRef = useRef<HTMLDivElement>(null);
@@ -87,10 +91,7 @@ export function A4PaperPreview({
   const scaledHeight = paperHeightPx * activeScale;
 
   return (
-    <div
-      ref={stageRef}
-      className="print-paper-stage w-full overflow-x-auto pb-6"
-    >
+    <div ref={stageRef} className="print-paper-stage w-full overflow-x-auto pb-6">
       <div
         className="print-paper-scaler relative mx-auto"
         style={{
@@ -106,20 +107,37 @@ export function A4PaperPreview({
             transformOrigin: "top left"
           }}
         >
-          <div className="cv-name">{h.fullName || "NAMA LENGKAP"}</div>
-          {h.headline.trim() && <div className="cv-headline">{h.headline}</div>}
-          {contact1 && <div className="cv-contact">{contact1}</div>}
-          {contact2 && <div className="cv-contact-links">{contact2}</div>}
+          <div
+            className="cv-tether-block"
+            data-tethered={activeSection === "header"}
+            onClick={() => onSelectSection("header")}
+            title="Klik untuk mengedit Header & Kontak"
+          >
+            <div className="cv-name">{h.fullName || "NAMA LENGKAP"}</div>
+            {h.headline.trim() && <div className="cv-headline">{h.headline}</div>}
+            {contact1 && <div className="cv-contact">{contact1}</div>}
+            {contact2 && <div className="cv-contact-links">{contact2}</div>}
+          </div>
 
           {cv.summary.trim() && (
-            <>
+            <div
+              className="cv-tether-block"
+              data-tethered={activeSection === "summary"}
+              onClick={() => onSelectSection("summary")}
+              title="Klik untuk mengedit Ringkasan Profesional"
+            >
               <div className="cv-sec-title">{labels.summary}</div>
               <p className="cv-summary">{cv.summary}</p>
-            </>
+            </div>
           )}
 
           {cv.education.length > 0 && (
-            <>
+            <div
+              className="cv-tether-block"
+              data-tethered={activeSection === "education"}
+              onClick={() => onSelectSection("education")}
+              title="Klik untuk mengedit Pendidikan"
+            >
               <div className="cv-sec-title">{labels.education}</div>
               {cv.education.map(ed => {
                 const org = [ed.institution, ed.location].filter(Boolean).join(", ");
@@ -144,11 +162,16 @@ export function A4PaperPreview({
                   </div>
                 );
               })}
-            </>
+            </div>
           )}
 
           {cv.experience.length > 0 && (
-            <>
+            <div
+              className="cv-tether-block"
+              data-tethered={activeSection === "experience"}
+              onClick={() => onSelectSection("experience")}
+              title="Klik untuk mengedit Pengalaman & Kepemimpinan"
+            >
               <div className="cv-sec-title">{labels.experience}</div>
               {cv.experience.map(ex => {
                 const org = [ex.organization, ex.location].filter(Boolean).join(", ");
@@ -174,11 +197,16 @@ export function A4PaperPreview({
                   </div>
                 );
               })}
-            </>
+            </div>
           )}
 
           {cv.projects.length > 0 && (
-            <>
+            <div
+              className="cv-tether-block"
+              data-tethered={activeSection === "projects"}
+              onClick={() => onSelectSection("projects")}
+              title="Klik untuk mengedit Proyek Pilihan"
+            >
               <div className="cv-sec-title">{labels.projects}</div>
               {cv.projects.map(pr => {
                 const meta = [pr.techStack, pr.link].filter(Boolean).join(" | ");
@@ -202,11 +230,16 @@ export function A4PaperPreview({
                   </div>
                 );
               })}
-            </>
+            </div>
           )}
 
           {cv.skills.length > 0 && (
-            <>
+            <div
+              className="cv-tether-block"
+              data-tethered={activeSection === "skills"}
+              onClick={() => onSelectSection("skills")}
+              title="Klik untuk mengedit Keahlian"
+            >
               <div className="cv-sec-title">{labels.skills}</div>
               {cv.skills.map(sk => {
                 if (!sk.category && !sk.items) return null;
@@ -216,11 +249,16 @@ export function A4PaperPreview({
                   </div>
                 );
               })}
-            </>
+            </div>
           )}
 
           {cv.certifications.length > 0 && (
-            <>
+            <div
+              className="cv-tether-block"
+              data-tethered={activeSection === "certifications"}
+              onClick={() => onSelectSection("certifications")}
+              title="Klik untuk mengedit Sertifikasi & Lisensi"
+            >
               <div className="cv-sec-title">{labels.certifications}</div>
               <ul className="cv-bullets">
                 {cv.certifications.map(c => (
@@ -231,11 +269,16 @@ export function A4PaperPreview({
                   </li>
                 ))}
               </ul>
-            </>
+            </div>
           )}
 
           {cv.awards.length > 0 && (
-            <>
+            <div
+              className="cv-tether-block"
+              data-tethered={activeSection === "awards"}
+              onClick={() => onSelectSection("awards")}
+              title="Klik untuk mengedit Penghargaan & Beasiswa"
+            >
               <div className="cv-sec-title">{labels.awards}</div>
               <ul className="cv-bullets">
                 {cv.awards.map(a => (
@@ -246,7 +289,7 @@ export function A4PaperPreview({
                   </li>
                 ))}
               </ul>
-            </>
+            </div>
           )}
 
           {Array.from({ length: Math.max(0, pages - 1) }, (_, idx) => {

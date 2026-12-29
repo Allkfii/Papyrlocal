@@ -7,24 +7,29 @@ import {
   WarningOctagon,
   WifiSlash
 } from "@phosphor-icons/react";
-import type { CvData, CvLanguage, CvSectionKey } from "./types/cv";
-import { getDefaultCv, getEmptyCv, normalizeCvData } from "./lib/cv/defaults";
+import type { CvData, CvLanguage, CvSectionKey, WorkspaceState } from "./types/cv";
+import { deriveCvTitle, getDefaultCv, getEmptyCv, normalizeCvData } from "./lib/cv/defaults";
 import {
   LEGACY_PREFS_KEY,
   LEGACY_STORAGE_KEY,
   PREFS_KEY,
   STORAGE_KEY,
-  loadCvState,
+  WORKSPACE_KEY,
+  cloneCvData,
   loadStudioPrefs,
+  loadWorkspaceState,
+  makeDocument,
+  normalizeWorkspaceState,
   safeFileBase,
-  saveCvState,
-  saveStudioPrefs
+  saveStudioPrefs,
+  saveWorkspaceState
 } from "./lib/cv/storage";
 import { runAudit } from "./lib/ats/auditor";
 import { buildDocxBytes } from "./lib/docx/builder";
 import { extractDocxLines, mapLinesToCv } from "./lib/docx/importer";
 import { triggerBlobDownload } from "./lib/utils/download";
 import { TopToolbar, type DesktopLayoutMode } from "./components/layout/TopToolbar";
+import { DocumentSwitcher } from "./components/layout/DocumentSwitcher";
 import { EditorPane } from "./components/editor/EditorPane";
 import { AuditPanel } from "./components/preview/AuditPanel";
 import { A4PaperPreview } from "./components/preview/A4PaperPreview";
@@ -33,7 +38,7 @@ type MobileTab = "editor" | "preview" | "audit";
 
 interface ToastState {
   message: string;
-  undoSnapshot?: CvData;
+  canUndo: boolean;
 }
 
 const INITIAL_OPEN_SECTIONS: Record<CvSectionKey, boolean> = {
@@ -48,7 +53,7 @@ const INITIAL_OPEN_SECTIONS: Record<CvSectionKey, boolean> = {
 };
 
 export function App() {
-  const [cv, setCv] = useState<CvData>(() => loadCvState());
+  const [workspace, setWorkspace] = useState<WorkspaceState>(() => loadWorkspaceState());
   const [prefs, setPrefs] = useState(() => loadStudioPrefs());
   const [layoutMode, setLayoutMode] = useState<DesktopLayoutMode>("split");
   const [mobileTab, setMobileTab] = useState<MobileTab>("editor");
@@ -59,12 +64,22 @@ export function App() {
   const [auditExpanded, setAuditExpanded] = useState(true);
   const [pageCount, setPageCount] = useState(1);
   const [saveOk, setSaveOk] = useState(true);
-  const [saveLabel, setSaveLabel] = useState("Tersimpan otomatis di browser.");
+  const [saveLabel, setSaveLabel] = useState("Tersimpan lokal di perangkat.");
   const [toast, setToast] = useState<ToastState | null>(null);
   const [isOffline, setIsOffline] = useState(() =>
     typeof navigator !== "undefined" ? !navigator.onLine : false
   );
+
+  const editorScrollRef = useRef<HTMLDivElement>(null);
+  const undoStackRef = useRef<WorkspaceState[]>([]);
   const toastTimerRef = useRef<number | undefined>(undefined);
+
+  const activeDoc = useMemo(
+    () => workspace.documents.find(d => d.id === workspace.activeId) ?? workspace.documents[0],
+    [workspace]
+  );
+  const cv = activeDoc.data;
+  const cvLang = activeDoc.cvLang;
 
   const audit = useMemo(() => runAudit(cv), [cv]);
   const hasTemplatePlaceholder = useMemo(
@@ -72,12 +87,12 @@ export function App() {
     [audit.issues]
   );
 
-  const showToast = useCallback((message: string, undoSnapshot?: CvData) => {
-    setToast({ message, undoSnapshot });
+  const showToast = useCallback((message: string, canUndo = false) => {
+    setToast({ message, canUndo });
     window.clearTimeout(toastTimerRef.current);
     toastTimerRef.current = window.setTimeout(() => {
       setToast(null);
-    }, undoSnapshot ? 6500 : 3500);
+    }, canUndo ? 6500 : 3500);
   }, []);
 
   useEffect(() => {
@@ -91,19 +106,66 @@ export function App() {
     };
   }, []);
 
-  // Cross-tab synchronization so edits in one browser tab don't get silently overwritten
+  const commitWorkspace = useCallback(
+    (next: WorkspaceState, pushUndoMessage?: string) => {
+      if (pushUndoMessage) {
+        undoStackRef.current = [...undoStackRef.current.slice(-9), workspace];
+      }
+      setWorkspace(next);
+      const res = saveWorkspaceState(next);
+      setSaveOk(res.ok);
+      if (res.ok) {
+        setSaveLabel(`Tersimpan pukul ${res.timeLabel}`);
+        if (pushUndoMessage) showToast(pushUndoMessage, true);
+      } else {
+        setSaveLabel("Gagal menyimpan ke penyimpanan browser.");
+        showToast("Penyimpanan browser penuh atau diblokir. Unduh cadangan .json.");
+      }
+    },
+    [workspace, showToast]
+  );
+
+  const handleUndo = useCallback(() => {
+    const prev = undoStackRef.current.pop();
+    if (!prev) return;
+    setWorkspace(prev);
+    const res = saveWorkspaceState(prev);
+    setSaveOk(res.ok);
+    setSaveLabel(res.ok ? `Perubahan diurungkan (${res.timeLabel})` : "Gagal menyimpan.");
+    setToast(null);
+  }, []);
+
+  // Cross-tab synchronization across WORKSPACE_KEY, STORAGE_KEY, and PREFS_KEY
   useEffect(() => {
     const onStorage = (e: StorageEvent) => {
-      if ((e.key === STORAGE_KEY || e.key === LEGACY_STORAGE_KEY) && e.newValue) {
+      if (e.key === WORKSPACE_KEY && e.newValue) {
         try {
-          const parsed = normalizeCvData(JSON.parse(e.newValue));
-          if (parsed) {
-            setCv(parsed);
+          const parsedWs = normalizeWorkspaceState(JSON.parse(e.newValue));
+          if (parsedWs) {
+            setWorkspace(parsedWs);
             setSaveOk(true);
             setSaveLabel("Disinkronkan dari tab lain.");
           }
         } catch {
-          // Ignore invalid JSON from external storage writes.
+          // Ignore malformed storage payload.
+        }
+      } else if ((e.key === STORAGE_KEY || e.key === LEGACY_STORAGE_KEY) && e.newValue) {
+        try {
+          const parsedCv = normalizeCvData(JSON.parse(e.newValue));
+          if (parsedCv) {
+            setWorkspace(prev => ({
+              ...prev,
+              documents: prev.documents.map(doc =>
+                doc.id === prev.activeId
+                  ? { ...doc, data: parsedCv, updatedAt: new Date().toISOString() }
+                  : doc
+              )
+            }));
+            setSaveOk(true);
+            setSaveLabel("Disinkronkan dari tab lain.");
+          }
+        } catch {
+          // Ignore malformed storage payload.
         }
       } else if ((e.key === PREFS_KEY || e.key === LEGACY_PREFS_KEY) && e.newValue) {
         setPrefs(loadStudioPrefs());
@@ -113,28 +175,39 @@ export function App() {
     return () => window.removeEventListener("storage", onStorage);
   }, []);
 
-  const updateCv = useCallback(
-    (next: CvData) => {
-      setCv(next);
-      const res = saveCvState(next);
-      setSaveOk(res.ok);
-      if (res.ok) {
-        setSaveLabel(`Tersimpan lokal pukul ${res.timeLabel}`);
-      } else {
-        setSaveLabel("Gagal menyimpan ke penyimpanan browser.");
-        showToast("Penyimpanan browser penuh atau diblokir. Unduh cadangan .json.");
+  // Ctrl+S local save shortcut
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+        e.preventDefault();
+        const res = saveWorkspaceState(workspace);
+        setSaveOk(res.ok);
+        if (res.ok) {
+          setSaveLabel(`Tersimpan pukul ${res.timeLabel}`);
+          showToast("Seluruh dokumen tersimpan lokal di perangkat.");
+        } else {
+          setSaveLabel("Gagal menyimpan ke penyimpanan browser.");
+          showToast("Penyimpanan penuh atau diblokir. Unduh cadangan .json.");
+        }
       }
-    },
-    [showToast]
-  );
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [workspace, showToast]);
 
-  const updateCvWithUndo = useCallback(
-    (next: CvData, message: string) => {
-      const snapshot = cv;
-      updateCv(next);
-      showToast(message, snapshot);
+  const updateActiveCv = useCallback(
+    (nextData: CvData, undoMessage?: string) => {
+      const nextWorkspace: WorkspaceState = {
+        ...workspace,
+        documents: workspace.documents.map(doc =>
+          doc.id === activeDoc.id
+            ? { ...doc, data: nextData, updatedAt: new Date().toISOString() }
+            : doc
+        )
+      };
+      commitWorkspace(nextWorkspace, undoMessage);
     },
-    [cv, updateCv, showToast]
+    [workspace, activeDoc.id, commitWorkspace]
   );
 
   const updatePrefs = useCallback(
@@ -148,6 +221,94 @@ export function App() {
     []
   );
 
+  const handleToggleCvLang = useCallback(() => {
+    const nextLang: CvLanguage = cvLang === "en" ? "id" : "en";
+    updatePrefs({ cvLang: nextLang });
+    const nextWorkspace: WorkspaceState = {
+      ...workspace,
+      documents: workspace.documents.map(doc =>
+        doc.id === activeDoc.id
+          ? { ...doc, cvLang: nextLang, updatedAt: new Date().toISOString() }
+          : doc
+      )
+    };
+    commitWorkspace(nextWorkspace);
+  }, [cvLang, workspace, activeDoc.id, updatePrefs, commitWorkspace]);
+
+  // Multi-CV actions
+  const handleSelectDoc = useCallback(
+    (id: string) => {
+      if (id === workspace.activeId) return;
+      commitWorkspace({ ...workspace, activeId: id });
+    },
+    [workspace, commitWorkspace]
+  );
+
+  const handleCreateBlankDoc = useCallback(() => {
+    const nextDoc = makeDocument(`CV Baru ${workspace.documents.length + 1}`, getEmptyCv(), cvLang);
+    commitWorkspace({
+      activeId: nextDoc.id,
+      documents: [...workspace.documents, nextDoc]
+    });
+    showToast(`Dokumen "${nextDoc.title}" dibuat.`);
+  }, [workspace.documents, cvLang, commitWorkspace, showToast]);
+
+  const handleCreateSampleDoc = useCallback(() => {
+    const nextDoc = makeDocument(
+      `Contoh CV ${workspace.documents.length + 1}`,
+      getDefaultCv(),
+      cvLang
+    );
+    commitWorkspace({
+      activeId: nextDoc.id,
+      documents: [...workspace.documents, nextDoc]
+    });
+    showToast(`Dokumen "${nextDoc.title}" dibuat dari contoh.`);
+  }, [workspace.documents, cvLang, commitWorkspace, showToast]);
+
+  const handleDuplicateDoc = useCallback(
+    (id: string) => {
+      const source = workspace.documents.find(d => d.id === id);
+      if (!source) return;
+      const copy = makeDocument(`${source.title} (Salinan)`, cloneCvData(source.data), source.cvLang);
+      commitWorkspace({
+        activeId: copy.id,
+        documents: [...workspace.documents, copy]
+      });
+      showToast(`"${copy.title}" siap disesuaikan.`);
+    },
+    [workspace.documents, commitWorkspace, showToast]
+  );
+
+  const handleRenameDoc = useCallback(
+    (id: string, title: string) => {
+      const clean = title.trim();
+      if (!clean) return;
+      commitWorkspace({
+        ...workspace,
+        documents: workspace.documents.map(d =>
+          d.id === id ? { ...d, title: clean, updatedAt: new Date().toISOString() } : d
+        )
+      });
+    },
+    [workspace, commitWorkspace]
+  );
+
+  const handleDeleteDoc = useCallback(
+    (id: string) => {
+      if (workspace.documents.length <= 1) return;
+      const target = workspace.documents.find(d => d.id === id);
+      const remaining = workspace.documents.filter(d => d.id !== id);
+      const nextActive = workspace.activeId === id ? remaining[0].id : workspace.activeId;
+      commitWorkspace(
+        { activeId: nextActive, documents: remaining },
+        `Dokumen "${target?.title ?? "CV"}" dihapus.`
+      );
+    },
+    [workspace, commitWorkspace]
+  );
+
+  // Section navigation & tether handlers
   const handleToggleSection = useCallback((key: CvSectionKey) => {
     setActiveSection(key);
     setOpenSections(prev => ({ ...prev, [key]: !prev[key] }));
@@ -177,8 +338,9 @@ export function App() {
     });
   }, []);
 
+  // Export & Import actions
   const handleExportDocx = useCallback(() => {
-    const bytes = buildDocxBytes(cv, prefs.cvLang);
+    const bytes = buildDocxBytes(cv, cvLang);
     const fileName = `${safeFileBase(cv.header.fullName)}.docx`;
     triggerBlobDownload(
       bytes,
@@ -186,7 +348,7 @@ export function App() {
       "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
     );
     showToast(`Berhasil mengunduh ${fileName}`);
-  }, [cv, prefs.cvLang, showToast]);
+  }, [cv, cvLang, showToast]);
 
   const handleExportJson = useCallback(() => {
     const bytes = new TextEncoder().encode(JSON.stringify(cv, null, 2));
@@ -204,28 +366,56 @@ export function App() {
     }, 500);
   }, [cv.header.fullName]);
 
+  const handleSaveNow = useCallback(() => {
+    const res = saveWorkspaceState(workspace);
+    setSaveOk(res.ok);
+    if (res.ok) {
+      setSaveLabel(`Tersimpan pukul ${res.timeLabel}`);
+      showToast("Semua dokumen tersimpan lokal.");
+    } else {
+      setSaveLabel("Gagal menyimpan ke penyimpanan browser.");
+      showToast("Penyimpanan browser penuh atau diblokir.");
+    }
+  }, [workspace, showToast]);
+
   const handleLoadSample = useCallback(() => {
-    updateCvWithUndo(getDefaultCv(), "Data contoh CV dimuat ulang.");
-  }, [updateCvWithUndo]);
+    updateActiveCv(getDefaultCv(), "Data contoh dimuat ke CV aktif.");
+  }, [updateActiveCv]);
 
   const handleClearAll = useCallback(() => {
-    updateCvWithUndo(getEmptyCv(), "Semua kolom dikosongkan.");
-  }, [updateCvWithUndo]);
+    updateActiveCv(getEmptyCv(), "Seluruh kolom CV aktif dikosongkan.");
+  }, [updateActiveCv]);
 
   const handleImportFile = useCallback(
     async (file: File) => {
       try {
         const lower = file.name.toLowerCase();
         if (lower.endsWith(".json")) {
-          const parsed = normalizeCvData(JSON.parse(await file.text()));
-          if (!parsed) {
+          const rawJson = JSON.parse(await file.text()) as unknown;
+          const importedWs = normalizeWorkspaceState(rawJson);
+          if (importedWs) {
+            commitWorkspace(importedWs, "Workspace .json berhasil dimuat lokal.");
+            return;
+          }
+          const parsedCv = normalizeCvData(rawJson);
+          if (!parsedCv) {
             throw new Error("Struktur JSON tidak sesuai skema Papyrlocal.");
           }
-          updateCvWithUndo(parsed, "Cadangan .json berhasil dimuat lokal.");
+          const nextTitle =
+            activeDoc.title === "CV Utama" ? deriveCvTitle(parsedCv) : activeDoc.title;
+          const nextWs: WorkspaceState = {
+            ...workspace,
+            documents: workspace.documents.map(doc =>
+              doc.id === activeDoc.id
+                ? { ...doc, title: nextTitle, data: parsedCv, updatedAt: new Date().toISOString() }
+                : doc
+            )
+          };
+          commitWorkspace(nextWs, "Cadangan .json berhasil dimuat lokal.");
         } else if (lower.endsWith(".docx")) {
           const lines = await extractDocxLines(await file.arrayBuffer());
           const mapped = mapLinesToCv(lines);
-          updateCvWithUndo(
+          updateActiveCv(
             mapped,
             `Berhasil membaca ${lines.length} baris .docx secara lokal. Rapikan kolom bila perlu.`
           );
@@ -237,7 +427,7 @@ export function App() {
         showToast("Gagal impor: " + msg);
       }
     },
-    [updateCvWithUndo, showToast]
+    [workspace, activeDoc.id, activeDoc.title, commitWorkspace, updateActiveCv, showToast]
   );
 
   const zoomPercentLabel =
@@ -258,12 +448,21 @@ export function App() {
       : "lg:grid lg:grid-cols-1";
 
   return (
-    <div className="print-root flex min-h-[100dvh] flex-col bg-[#f4f6f9] text-slate-900">
+    <div className="print-root flex min-h-[100dvh] flex-col bg-[#f1f3f6] text-slate-900">
       <TopToolbar
         layoutMode={layoutMode}
         onLayoutModeChange={setLayoutMode}
         isOffline={isOffline}
+        documents={workspace.documents}
+        activeDocId={activeDoc.id}
+        onSelectDoc={handleSelectDoc}
+        onCreateBlankDoc={handleCreateBlankDoc}
+        onCreateSampleDoc={handleCreateSampleDoc}
+        onDuplicateDoc={handleDuplicateDoc}
+        onRenameDoc={handleRenameDoc}
+        onDeleteDoc={handleDeleteDoc}
         onImportFile={handleImportFile}
+        onSaveNow={handleSaveNow}
         onExportJson={handleExportJson}
         onExportDocx={handleExportDocx}
         onExportPdf={handleExportPdf}
@@ -271,14 +470,23 @@ export function App() {
         onClearAll={handleClearAll}
       />
 
-      {/* Mobile Tagline & Offline Strip */}
-      <div className="no-print flex items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-3 py-1.5 text-[11px] font-medium text-slate-600 sm:hidden">
-        <span className="truncate">Your documents, your device. Free and open source.</span>
+      {/* Mobile Document Switcher & Tagline Strip */}
+      <div className="no-print flex items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-3 py-1.5 sm:hidden">
+        <DocumentSwitcher
+          documents={workspace.documents}
+          activeId={activeDoc.id}
+          onSelect={handleSelectDoc}
+          onCreateBlank={handleCreateBlankDoc}
+          onCreateSample={handleCreateSampleDoc}
+          onDuplicate={handleDuplicateDoc}
+          onRename={handleRenameDoc}
+          onDelete={handleDeleteDoc}
+        />
         <span
-          className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[10.5px] font-semibold ${
+          className={`inline-flex shrink-0 items-center gap-1 rounded border px-2 py-0.5 text-[10.5px] font-semibold ${
             isOffline
-              ? "border-amber-200 bg-amber-50 text-amber-800"
-              : "border-emerald-200 bg-emerald-50 text-emerald-800"
+              ? "border-amber-300 bg-amber-50 text-amber-900"
+              : "border-emerald-300 bg-emerald-50 text-emerald-900"
           }`}
         >
           {isOffline && <WifiSlash size={10} weight="bold" />}
@@ -289,7 +497,7 @@ export function App() {
       {/* Mobile / Tablet View Tabs */}
       <nav
         aria-label="Navigasi tampilan mobile"
-        className="no-print sticky top-14 z-20 grid grid-cols-3 border-b border-slate-200 bg-white lg:hidden"
+        className="no-print sticky top-14 z-20 grid grid-cols-3 border-b border-slate-300/80 bg-white lg:hidden"
       >
         {(
           [
@@ -317,20 +525,22 @@ export function App() {
       <main
         className={`mx-auto w-full max-w-[1680px] flex-1 ${workspaceGridClass} lg:h-[calc(100dvh-3.5rem)] lg:overflow-hidden`}
       >
-        {/* Editor Pane */}
+        {/* Editor Rail */}
         <div
-          className={`no-print border-slate-200 bg-[#f7f8fa] lg:h-full lg:overflow-y-auto lg:border-r ${
+          ref={editorScrollRef}
+          className={`no-print border-slate-300/80 bg-white lg:h-full lg:overflow-y-auto lg:border-r ${
             mobileTab === "editor" ? "block" : "hidden"
           } ${showEditorDesktop ? "lg:block" : "lg:hidden"}`}
         >
           <EditorPane
+            scrollRootRef={editorScrollRef}
             cv={cv}
-            cvLang={prefs.cvLang}
             activeSection={activeSection}
             saveError={!saveOk}
             hasTemplatePlaceholder={hasTemplatePlaceholder}
-            onChange={updateCv}
-            onChangeWithUndo={updateCvWithUndo}
+            onActivateSection={setActiveSection}
+            onChange={next => updateActiveCv(next)}
+            onChangeWithUndo={(next, msg) => updateActiveCv(next, msg)}
             onClearAll={handleClearAll}
             openSections={openSections}
             onToggleSection={handleToggleSection}
@@ -340,15 +550,15 @@ export function App() {
           />
         </div>
 
-        {/* Preview & ATS Audit Pane */}
+        {/* Drafting Well: Preview & Audit */}
         <div
-          className={`print-preview-pane flex flex-col items-center gap-3 bg-[#e7ebf0] p-3 sm:p-4 lg:h-full lg:overflow-y-auto print:block ${
+          className={`print-preview-pane drafting-well flex flex-col items-center gap-3 p-3 sm:p-4 lg:h-full lg:overflow-y-auto print:block ${
             mobileTab === "editor" ? "hidden" : "flex"
           } ${showPreviewDesktop ? "lg:flex" : "lg:hidden"}`}
         >
-          {/* Status & Preview Controls Bar */}
-          <div className="no-print flex w-full max-w-[210mm] flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-[12px] shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
-            <div className={`flex items-center gap-2 ${saveOk ? "text-slate-600" : "text-red-700"}`}>
+          {/* Instrument Status & Controls Bar */}
+          <div className="no-print flex w-full max-w-[210mm] flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-300/90 bg-white px-3 py-2 text-[12px]">
+            <div className={`flex min-w-0 items-center gap-1.5 ${saveOk ? "text-slate-600" : "text-red-700"}`}>
               {saveOk ? (
                 <CheckCircle size={15} weight="fill" className="shrink-0 text-emerald-600" />
               ) : (
@@ -357,25 +567,23 @@ export function App() {
               <span className="truncate font-medium">{saveLabel}</span>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
-              {/* Language Switch for CV Headings */}
+            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
               <button
                 type="button"
-                onClick={() => updatePrefs({ cvLang: prefs.cvLang === "en" ? "id" : "en" })}
+                onClick={handleToggleCvLang}
                 title="Ubah bahasa judul seksi CV (EN / ID)"
-                className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-[11.5px] font-semibold text-slate-700 transition-colors hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
+                className="tactile-btn inline-flex h-8 items-center gap-1 rounded-md border border-slate-300 bg-slate-50 px-2 text-[11.5px] font-semibold text-slate-800 transition-colors hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
               >
                 <Translate size={13} weight="bold" />
-                <span>CV: {prefs.cvLang.toUpperCase()}</span>
+                <span>CV: {cvLang.toUpperCase()}</span>
               </button>
 
-              {/* Zoom Controls (Available on Mobile & Desktop) */}
-              <div className="inline-flex items-center rounded-md border border-slate-200 bg-slate-50">
+              <div className="inline-flex h-8 items-center rounded-md border border-slate-300 bg-slate-50">
                 <button
                   type="button"
                   onClick={() => stepZoom(-0.1)}
                   aria-label="Perkecil pratinjau"
-                  className="px-2 py-1 text-slate-600 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
+                  className="inline-flex h-full items-center px-2 text-slate-700 hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
                 >
                   <MagnifyingGlassMinus size={13} weight="bold" />
                 </button>
@@ -383,7 +591,7 @@ export function App() {
                   type="button"
                   onClick={() => updatePrefs({ zoomMode: "fit" })}
                   title="Reset skala ke Fit Width"
-                  className="border-x border-slate-200 px-2 py-1 text-[11.5px] font-semibold tabular-nums text-slate-700 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
+                  className="h-full border-x border-slate-300 px-2 text-[11.5px] font-semibold tabular-nums text-slate-800 hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
                 >
                   {zoomPercentLabel}
                 </button>
@@ -391,21 +599,20 @@ export function App() {
                   type="button"
                   onClick={() => stepZoom(0.1)}
                   aria-label="Perbesar pratinjau"
-                  className="px-2 py-1 text-slate-600 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
+                  className="inline-flex h-full items-center px-2 text-slate-700 hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
                 >
                   <MagnifyingGlassPlus size={13} weight="bold" />
                 </button>
               </div>
 
-              {/* Page Fit Pill */}
               <span
-                className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold tabular-nums ${
+                className={`rounded border px-2 py-0.5 text-[11px] font-bold tabular-nums ${
                   pageCount === 1
-                    ? "bg-emerald-100 text-emerald-800"
-                    : "bg-amber-100 text-amber-900"
+                    ? "border-emerald-300 bg-emerald-50 text-emerald-900"
+                    : "border-amber-300 bg-amber-50 text-amber-950"
                 }`}
               >
-                {pageCount === 1 ? "Muat 1 Halaman A4" : `Estimasi ${pageCount} Halaman A4`}
+                {pageCount === 1 ? "1 Halaman A4" : `${pageCount} Halaman A4`}
               </span>
             </div>
           </div>
@@ -420,7 +627,7 @@ export function App() {
             />
           </div>
 
-          {/* Live A4 Paper */}
+          {/* Tethered A4 Proof */}
           <div
             className={`w-full print:block ${
               mobileTab === "audit" ? "hidden lg:block" : "block"
@@ -428,29 +635,28 @@ export function App() {
           >
             <A4PaperPreview
               cv={cv}
-              cvLang={prefs.cvLang}
+              cvLang={cvLang}
               zoomMode={prefs.zoomMode}
+              activeSection={activeSection}
+              onSelectSection={handleJumpToSection}
               onPageCountChange={setPageCount}
             />
           </div>
         </div>
       </main>
 
-      {/* Non-blocking Toast + Optional Undo */}
+      {/* Non-blocking Toast + Multi-Step Undo */}
       {toast && (
         <div
           role="status"
           aria-live="polite"
-          className="no-print fixed bottom-4 right-4 z-50 flex max-w-sm items-center gap-3 rounded-lg bg-slate-900 px-3.5 py-2.5 text-[12.5px] font-medium text-white shadow-lg"
+          className="no-print fixed bottom-4 right-4 z-50 flex max-w-sm items-center gap-3 rounded-lg border border-slate-700 bg-slate-900 px-3.5 py-2.5 text-[12.5px] font-medium text-white shadow-xl"
         >
           <span>{toast.message}</span>
-          {toast.undoSnapshot && (
+          {toast.canUndo && (
             <button
               type="button"
-              onClick={() => {
-                if (toast.undoSnapshot) updateCv(toast.undoSnapshot);
-                setToast(null);
-              }}
+              onClick={handleUndo}
               className="shrink-0 rounded bg-blue-600 px-2.5 py-1 text-[11.5px] font-bold text-white hover:bg-blue-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
             >
               Urungkan

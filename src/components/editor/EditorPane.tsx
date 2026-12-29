@@ -1,3 +1,4 @@
+import { useEffect, useRef, type RefObject } from "react";
 import {
   ArrowsInLineVertical,
   ArrowsOutLineVertical,
@@ -5,8 +6,8 @@ import {
   WarningCircle,
   WarningOctagon
 } from "@phosphor-icons/react";
-import type { AuditIssue, CvCredential, CvData, CvLanguage, CvSectionKey } from "../../types/cv";
-import { CV_SECTION_TITLES, EDITOR_SECTION_META, uid } from "../../lib/cv/defaults";
+import type { AuditIssue, CvCredential, CvData, CvSectionKey } from "../../types/cv";
+import { EDITOR_SECTION_META, uid } from "../../lib/cv/defaults";
 import {
   BulletListEditor,
   FieldInput,
@@ -16,11 +17,12 @@ import {
 } from "./FieldControls";
 
 interface EditorPaneProps {
+  scrollRootRef: RefObject<HTMLDivElement | null>;
   cv: CvData;
-  cvLang: CvLanguage;
   activeSection: CvSectionKey;
   saveError: boolean;
   hasTemplatePlaceholder: boolean;
+  onActivateSection: (key: CvSectionKey) => void;
   onChange: (next: CvData) => void;
   onChangeWithUndo: (next: CvData, undoMessage: string) => void;
   onClearAll: () => void;
@@ -29,6 +31,21 @@ interface EditorPaneProps {
   onSetAllSections: (open: boolean) => void;
   onJumpToSection: (key: CvSectionKey) => void;
   issues: AuditIssue[];
+}
+
+const BAD_MONTH_TEST =
+  /\b(January|February|March|April|June|July|August|September|October|November|December|Sept)\b/i;
+const PASSIVE_BULLET_TEST =
+  /^(Selected as|Honored chosen|Responsible for|Helped with|Was part of)/i;
+
+function getDateError(val: string): string | undefined {
+  return BAD_MONTH_TEST.test(val) ? "Gunakan singkatan bulan 3 huruf (Jan–Dec)." : undefined;
+}
+
+function getBulletError(val: string): string | undefined {
+  return PASSIVE_BULLET_TEST.test(val.trim())
+    ? "Awali dengan kata kerja aktif berdampak (Built, Led, Grew)."
+    : undefined;
 }
 
 function moveInArray<T>(arr: T[], idx: number, dir: -1 | 1): T[] {
@@ -53,7 +70,7 @@ function SectionIssueNote({ items }: { items: AuditIssue[] }) {
   const actionable = items.filter(i => i.sev !== "info");
   if (actionable.length === 0) return null;
   return (
-    <div className="space-y-1 rounded-md border border-amber-200 bg-amber-50 px-2.5 py-2 text-[12px] text-amber-900">
+    <div className="space-y-1 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-[12px] text-amber-950">
       {actionable.map(issue => (
         <div key={issue.id} className="flex items-start gap-1.5">
           <WarningCircle size={14} weight="fill" className="mt-0.5 shrink-0 text-amber-700" />
@@ -65,11 +82,12 @@ function SectionIssueNote({ items }: { items: AuditIssue[] }) {
 }
 
 export function EditorPane({
+  scrollRootRef,
   cv,
-  cvLang,
   activeSection,
   saveError,
   hasTemplatePlaceholder,
+  onActivateSection,
   onChange,
   onChangeWithUndo,
   onClearAll,
@@ -79,7 +97,46 @@ export function EditorPane({
   onJumpToSection,
   issues
 }: EditorPaneProps) {
-  const sectionTitles = CV_SECTION_TITLES[cvLang];
+  const pendingFocusIdRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    const id = pendingFocusIdRef.current;
+    if (!id) return;
+    pendingFocusIdRef.current = null;
+    requestAnimationFrame(() => {
+      const card = document.querySelector(`[data-item-id="${id}"]`);
+      const field = card?.querySelector<HTMLInputElement | HTMLTextAreaElement>("input, textarea");
+      field?.focus();
+    });
+  });
+
+  // Scroll-spy keeps Navigasi Seksi synchronized when user scrolls manually
+  useEffect(() => {
+    const root = scrollRootRef.current;
+    if (!root || typeof IntersectionObserver === "undefined") return;
+
+    const sections = Array.from(root.querySelectorAll<HTMLElement>("[data-section-key]"));
+    if (sections.length === 0) return;
+
+    const observer = new IntersectionObserver(
+      entries => {
+        const visible = entries
+          .filter(e => e.isIntersecting)
+          .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
+        const topEntry = visible[0];
+        const key = topEntry?.target.getAttribute("data-section-key") as CvSectionKey | null;
+        if (key) onActivateSection(key);
+      },
+      {
+        root,
+        rootMargin: "-15% 0px -70% 0px",
+        threshold: 0
+      }
+    );
+
+    sections.forEach(sec => observer.observe(sec));
+    return () => observer.disconnect();
+  }, [scrollRootRef, onActivateSection]);
 
   const issuesBySection = EDITOR_SECTION_META.reduce<Record<CvSectionKey, AuditIssue[]>>(
     (acc, meta) => {
@@ -146,59 +203,30 @@ export function EditorPane({
   }> = [
     {
       key: "certifications",
-      title: sectionTitles.certifications,
+      title: "Sertifikasi & Lisensi",
       itemLabel: "Sertifikasi",
       addLabel: "Tambah Sertifikasi"
     },
     {
       key: "awards",
-      title: sectionTitles.awards,
+      title: "Penghargaan & Beasiswa",
       itemLabel: "Penghargaan",
       addLabel: "Tambah Penghargaan"
     }
   ];
 
   return (
-    <div className="flex flex-col gap-3 p-3 sm:p-4">
-      {saveError && (
-        <div
-          role="alert"
-          className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[12px] font-medium text-red-900"
-        >
-          <WarningOctagon size={16} weight="fill" className="mt-0.5 shrink-0 text-red-700" />
-          <span>
-            Gagal menyimpan ke penyimpanan lokal browser (kuota penuh atau diblokir). Unduh
-            cadangan <strong>.json</strong> agar perubahan Anda tidak hilang.
-          </span>
-        </div>
-      )}
-
-      {hasTemplatePlaceholder && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-blue-200 bg-blue-50/80 px-3 py-2 text-[12px] text-blue-950">
-          <span>
-            <strong>Data contoh aktif.</strong> Langsung ubah kolom di bawah atau mulai dari
-            lembar kosong.
-          </span>
-          <button
-            type="button"
-            onClick={onClearAll}
-            className="shrink-0 rounded-md border border-blue-300 bg-white px-2.5 py-1 text-[11.5px] font-semibold text-blue-800 transition-colors hover:bg-blue-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
-          >
-            Kosongkan &amp; Mulai Baru
-          </button>
-        </div>
-      )}
-
-      {/* Quick Section Jump Bar */}
-      <div className="rounded-lg border border-slate-200 bg-white p-2 shadow-[0_1px_2px_rgba(15,23,42,0.03)] lg:sticky lg:top-0 lg:z-10">
-        <div className="mb-1.5 flex items-center justify-between px-1">
-          <span className="text-[11px] font-bold tracking-wide text-slate-500 uppercase">
+    <div className="flex flex-col">
+      {/* Sticky Instrument Section Navigator */}
+      <div className="sticky top-0 z-10 border-b border-slate-300/80 bg-[#f6f7f9]/95 px-3 py-2.5 backdrop-blur-xs sm:px-4">
+        <div className="mb-1.5 flex items-center justify-between">
+          <span className="text-[11px] font-bold tracking-wide text-slate-600 uppercase">
             Navigasi Seksi
           </span>
           <button
             type="button"
             onClick={() => onSetAllSections(!anyOpen)}
-            className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-semibold text-slate-700 transition-colors hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
+            className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] font-semibold text-slate-700 transition-colors hover:bg-slate-200/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
           >
             {anyOpen ? (
               <>
@@ -223,19 +251,27 @@ export function EditorPane({
                 key={meta.key}
                 type="button"
                 onClick={() => onJumpToSection(meta.key)}
-                className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-[11.5px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 ${
+                className={`tactile-btn inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-[11.5px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 ${
                   isActive
-                    ? "border-blue-300 bg-blue-50 text-blue-800"
-                    : "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
+                    ? "border-blue-700 bg-blue-700 text-white"
+                    : "border-slate-300 bg-white text-slate-700 hover:bg-slate-100"
                 }`}
               >
                 <span>{meta.shortLabel}</span>
                 {typeof count === "number" && (
-                  <span className="tabular-nums text-[10.5px] text-slate-500">{count}</span>
+                  <span
+                    className={`tabular-nums text-[10.5px] ${
+                      isActive ? "text-blue-100" : "text-slate-500"
+                    }`}
+                  >
+                    {count}
+                  </span>
                 )}
                 {hasWarn && (
                   <span
-                    className="h-1.5 w-1.5 rounded-full bg-amber-600"
+                    className={`h-1.5 w-1.5 rounded-full ${
+                      isActive ? "bg-amber-300" : "bg-amber-600"
+                    }`}
                     aria-label="Ada catatan ATS"
                   />
                 )}
@@ -245,13 +281,45 @@ export function EditorPane({
         </div>
       </div>
 
+      {/* Notices */}
+      {saveError && (
+        <div
+          role="alert"
+          className="flex items-start gap-2 border-b border-red-200 bg-red-50 px-4 py-2.5 text-[12px] font-medium text-red-900"
+        >
+          <WarningOctagon size={16} weight="fill" className="mt-0.5 shrink-0 text-red-700" />
+          <span>
+            Gagal menyimpan ke penyimpanan lokal browser (kuota penuh atau diblokir). Unduh
+            cadangan <strong>.json</strong> agar perubahan Anda tidak hilang.
+          </span>
+        </div>
+      )}
+
+      {hasTemplatePlaceholder && (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-blue-200 bg-blue-50 px-4 py-2.5 text-[12px] text-blue-950">
+          <span>
+            <strong>Data contoh aktif.</strong> Langsung ubah kolom di bawah atau mulai dari
+            lembar kosong.
+          </span>
+          <button
+            type="button"
+            onClick={onClearAll}
+            className="tactile-btn shrink-0 rounded-md border border-blue-300 bg-white px-2.5 py-1 text-[11.5px] font-semibold text-blue-800 transition-colors hover:bg-blue-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
+          >
+            Kosongkan &amp; Mulai Baru
+          </button>
+        </div>
+      )}
+
       {/* 1. Header & Kontak */}
       <SectionAccordion
         id="header"
         title="Header & Kontak"
         isOpen={openSections.header}
+        isActive={activeSection === "header"}
         issueCount={issuesBySection.header.filter(i => i.sev !== "info").length}
         onToggle={() => onToggleSection("header")}
+        onFocusSection={() => onActivateSection("header")}
       >
         <SectionIssueNote items={issuesBySection.header} />
         <FieldInput
@@ -267,7 +335,7 @@ export function EditorPane({
           placeholder="Fullstack Developer  |  UI/UX Designer"
           onChange={v => updateHeader("headline", v)}
         />
-        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <FieldInput
             label="Kota, Negara"
             value={cv.header.location}
@@ -303,7 +371,7 @@ export function EditorPane({
             onChange={v => updateHeader("github", v)}
           />
           <FieldInput
-            label="Portofolio / Behance"
+            label="Portofolio / Situs"
             value={cv.header.portfolio}
             placeholder="portfolio-anda.com"
             onChange={v => updateHeader("portfolio", v)}
@@ -311,17 +379,19 @@ export function EditorPane({
         </div>
       </SectionAccordion>
 
-      {/* 2. Professional Summary */}
+      {/* 2. Ringkasan Profesional */}
       <SectionAccordion
         id="summary"
-        title={sectionTitles.summary}
+        title="Ringkasan Profesional"
         isOpen={openSections.summary}
+        isActive={activeSection === "summary"}
         issueCount={issuesBySection.summary.filter(i => i.sev !== "info").length}
         onToggle={() => onToggleSection("summary")}
+        onFocusSection={() => onActivateSection("summary")}
       >
         <SectionIssueNote items={issuesBySection.summary} />
         <FieldTextarea
-          label="Ringkasan (3 sampai 4 kalimat fokus)"
+          label="Ringkasan (2 sampai 4 kalimat fokus)"
           value={cv.summary}
           rows={4}
           placeholder="Tuliskan latar belakang singkat, keahlian utama, dan hasil terukur yang relevan dengan target posisi."
@@ -329,14 +399,16 @@ export function EditorPane({
         />
       </SectionAccordion>
 
-      {/* 3. Education */}
+      {/* 3. Pendidikan */}
       <SectionAccordion
         id="education"
-        title={sectionTitles.education}
+        title="Pendidikan"
         count={cv.education.length}
         isOpen={openSections.education}
+        isActive={activeSection === "education"}
         issueCount={issuesBySection.education.filter(i => i.sev !== "info").length}
         onToggle={() => onToggleSection("education")}
+        onFocusSection={() => onActivateSection("education")}
       >
         <SectionIssueNote items={issuesBySection.education} />
         {cv.education.length === 0 && (
@@ -344,84 +416,101 @@ export function EditorPane({
             Belum ada riwayat pendidikan. Tambahkan pendidikan terakhir atau yang sedang ditempuh.
           </p>
         )}
-        {cv.education.map((ed, idx) => (
-          <ItemCardShell
-            key={ed.id}
-            label={`Pendidikan #${idx + 1}${ed.degree ? ` — ${ed.degree}` : ""}`}
-            index={idx}
-            total={cv.education.length}
-            onMoveUp={() => onChange({ ...cv, education: moveInArray(cv.education, idx, -1) })}
-            onMoveDown={() => onChange({ ...cv, education: moveInArray(cv.education, idx, 1) })}
-            onDelete={() =>
-              onChangeWithUndo(
-                { ...cv, education: removeInArray(cv.education, idx) },
-                `Pendidikan "${ed.degree || `#${idx + 1}`}" dihapus.`
-              )
-            }
-          >
-            <FieldInput
-              label="Gelar / Program Studi"
-              value={ed.degree}
-              placeholder="S.Kom. Teknik Informatika"
-              onChange={v =>
-                onChange({ ...cv, education: updateInArray(cv.education, idx, { degree: v }) })
-              }
-            />
-            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-              <FieldInput
-                label="Institusi"
-                value={ed.institution}
-                onChange={v =>
-                  onChange({
-                    ...cv,
-                    education: updateInArray(cv.education, idx, { institution: v })
-                  })
+        <div className="divide-y divide-slate-200">
+          {cv.education.map((ed, idx) => (
+            <div key={ed.id} className={idx > 0 ? "pt-3" : ""}>
+              <ItemCardShell
+                itemId={ed.id}
+                label={`Pendidikan #${idx + 1}${ed.degree ? ` — ${ed.degree}` : ""}`}
+                index={idx}
+                total={cv.education.length}
+                onMoveUp={() => onChange({ ...cv, education: moveInArray(cv.education, idx, -1) })}
+                onMoveDown={() => onChange({ ...cv, education: moveInArray(cv.education, idx, 1) })}
+                onDelete={() =>
+                  onChangeWithUndo(
+                    { ...cv, education: removeInArray(cv.education, idx) },
+                    `Pendidikan "${ed.degree || `#${idx + 1}`}" dihapus.`
+                  )
                 }
-              />
-              <FieldInput
-                label="Kota"
-                value={ed.location}
-                onChange={v =>
-                  onChange({ ...cv, education: updateInArray(cv.education, idx, { location: v }) })
-                }
-              />
-              <FieldInput
-                label="Mulai (contoh: Aug 2024)"
-                value={ed.startDate}
-                onChange={v =>
-                  onChange({
-                    ...cv,
-                    education: updateInArray(cv.education, idx, { startDate: v })
-                  })
-                }
-              />
-              <FieldInput
-                label="Selesai (contoh: Expected Jul 2028)"
-                value={ed.endDate}
-                onChange={v =>
-                  onChange({ ...cv, education: updateInArray(cv.education, idx, { endDate: v }) })
-                }
-              />
+              >
+                <FieldInput
+                  label="Gelar / Program Studi"
+                  value={ed.degree}
+                  placeholder="S.Kom. Teknik Informatika"
+                  onChange={v =>
+                    onChange({ ...cv, education: updateInArray(cv.education, idx, { degree: v }) })
+                  }
+                />
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                  <FieldInput
+                    label="Institusi"
+                    value={ed.institution}
+                    onChange={v =>
+                      onChange({
+                        ...cv,
+                        education: updateInArray(cv.education, idx, { institution: v })
+                      })
+                    }
+                  />
+                  <FieldInput
+                    label="Kota"
+                    value={ed.location}
+                    onChange={v =>
+                      onChange({
+                        ...cv,
+                        education: updateInArray(cv.education, idx, { location: v })
+                      })
+                    }
+                  />
+                  <FieldInput
+                    label="Mulai (contoh: Aug 2024)"
+                    value={ed.startDate}
+                    error={getDateError(ed.startDate)}
+                    onChange={v =>
+                      onChange({
+                        ...cv,
+                        education: updateInArray(cv.education, idx, { startDate: v })
+                      })
+                    }
+                  />
+                  <FieldInput
+                    label="Selesai (contoh: Expected Jul 2028)"
+                    value={ed.endDate}
+                    error={getDateError(ed.endDate)}
+                    onChange={v =>
+                      onChange({
+                        ...cv,
+                        education: updateInArray(cv.education, idx, { endDate: v })
+                      })
+                    }
+                  />
+                </div>
+                <BulletListEditor
+                  bullets={ed.bullets}
+                  onChange={(bullets, removed) => {
+                    const next = {
+                      ...cv,
+                      education: updateInArray(cv.education, idx, { bullets })
+                    };
+                    if (removed) onChangeWithUndo(next, "Poin pendidikan dihapus.");
+                    else onChange(next);
+                  }}
+                />
+              </ItemCardShell>
             </div>
-            <BulletListEditor
-              bullets={ed.bullets}
-              onChange={(bullets, removed) => {
-                const next = { ...cv, education: updateInArray(cv.education, idx, { bullets }) };
-                if (removed) onChangeWithUndo(next, "Poin pendidikan dihapus.");
-                else onChange(next);
-              }}
-            />
-          </ItemCardShell>
-        ))}
+          ))}
+        </div>
         <button
           type="button"
-          onClick={() =>
+          onClick={() => {
+            const id = uid();
+            pendingFocusIdRef.current = id;
             onChange({
               ...cv,
               education: [
                 ...cv.education,
                 {
-                  id: uid(),
+                  id,
                   degree: "",
                   institution: "",
                   location: "",
@@ -430,23 +519,25 @@ export function EditorPane({
                   bullets: [""]
                 }
               ]
-            })
-          }
-          className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-[12px] font-semibold text-slate-800 transition-colors hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 active:scale-[0.98]"
+            });
+          }}
+          className="tactile-btn inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-[12px] font-semibold text-slate-800 transition-colors hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
         >
           <Plus size={13} weight="bold" />
           <span>Tambah Pendidikan</span>
         </button>
       </SectionAccordion>
 
-      {/* 4. Experience & Leadership */}
+      {/* 4. Pengalaman & Kepemimpinan */}
       <SectionAccordion
         id="experience"
-        title={sectionTitles.experience}
+        title="Pengalaman & Kepemimpinan"
         count={cv.experience.length}
         isOpen={openSections.experience}
+        isActive={activeSection === "experience"}
         issueCount={issuesBySection.experience.filter(i => i.sev !== "info").length}
         onToggle={() => onToggleSection("experience")}
+        onFocusSection={() => onActivateSection("experience")}
       >
         <SectionIssueNote items={issuesBySection.experience} />
         {cv.experience.length === 0 && (
@@ -454,117 +545,132 @@ export function EditorPane({
             Belum ada pengalaman kerja, magang, atau organisasi. Susun dari yang terbaru ke terlama.
           </p>
         )}
-        {cv.experience.map((ex, idx) => (
-          <ItemCardShell
-            key={ex.id}
-            label={`Pengalaman #${idx + 1}${ex.role ? ` — ${ex.role}` : ""}`}
-            index={idx}
-            total={cv.experience.length}
-            onMoveUp={() => onChange({ ...cv, experience: moveInArray(cv.experience, idx, -1) })}
-            onMoveDown={() => onChange({ ...cv, experience: moveInArray(cv.experience, idx, 1) })}
-            onDelete={() =>
-              onChangeWithUndo(
-                { ...cv, experience: removeInArray(cv.experience, idx) },
-                `Pengalaman "${ex.role || `#${idx + 1}`}" dihapus.`
-              )
-            }
-          >
-            <FieldInput
-              label="Jabatan / Peran"
-              value={ex.role}
-              onChange={v =>
-                onChange({ ...cv, experience: updateInArray(cv.experience, idx, { role: v }) })
-              }
-            />
-            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-              <FieldInput
-                label="Organisasi / Perusahaan"
-                value={ex.organization}
-                onChange={v =>
-                  onChange({
-                    ...cv,
-                    experience: updateInArray(cv.experience, idx, { organization: v })
-                  })
+        <div className="divide-y divide-slate-200">
+          {cv.experience.map((ex, idx) => (
+            <div key={ex.id} className={idx > 0 ? "pt-3" : ""}>
+              <ItemCardShell
+                itemId={ex.id}
+                label={`Pengalaman #${idx + 1}${ex.role ? ` — ${ex.role}` : ""}`}
+                index={idx}
+                total={cv.experience.length}
+                onMoveUp={() =>
+                  onChange({ ...cv, experience: moveInArray(cv.experience, idx, -1) })
                 }
-              />
-              <FieldInput
-                label="Lokasi"
-                value={ex.location}
-                onChange={v =>
-                  onChange({
-                    ...cv,
-                    experience: updateInArray(cv.experience, idx, { location: v })
-                  })
+                onMoveDown={() =>
+                  onChange({ ...cv, experience: moveInArray(cv.experience, idx, 1) })
                 }
-              />
-              <FieldInput
-                label="Mulai (contoh: Jan 2026)"
-                value={ex.startDate}
-                onChange={v =>
-                  onChange({
-                    ...cv,
-                    experience: updateInArray(cv.experience, idx, { startDate: v })
-                  })
+                onDelete={() =>
+                  onChangeWithUndo(
+                    { ...cv, experience: removeInArray(cv.experience, idx) },
+                    `Pengalaman "${ex.role || `#${idx + 1}`}" dihapus.`
+                  )
                 }
-              />
-              <FieldInput
-                label="Selesai (contoh: Dec 2026)"
-                value={ex.isCurrent ? (cvLang === "id" ? "Sekarang" : "Present") : ex.endDate}
-                onChange={v =>
-                  onChange({
-                    ...cv,
-                    experience: updateInArray(cv.experience, idx, {
-                      endDate: v,
-                      isCurrent: /present|sekarang|saat ini/i.test(v)
+              >
+                <FieldInput
+                  label="Jabatan / Peran"
+                  value={ex.role}
+                  onChange={v =>
+                    onChange({
+                      ...cv,
+                      experience: updateInArray(cv.experience, idx, { role: v })
                     })
-                  })
-                }
-              />
+                  }
+                />
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                  <FieldInput
+                    label="Organisasi / Perusahaan"
+                    value={ex.organization}
+                    onChange={v =>
+                      onChange({
+                        ...cv,
+                        experience: updateInArray(cv.experience, idx, { organization: v })
+                      })
+                    }
+                  />
+                  <FieldInput
+                    label="Lokasi"
+                    value={ex.location}
+                    onChange={v =>
+                      onChange({
+                        ...cv,
+                        experience: updateInArray(cv.experience, idx, { location: v })
+                      })
+                    }
+                  />
+                  <FieldInput
+                    label="Mulai (contoh: Jan 2026)"
+                    value={ex.startDate}
+                    error={getDateError(ex.startDate)}
+                    onChange={v =>
+                      onChange({
+                        ...cv,
+                        experience: updateInArray(cv.experience, idx, { startDate: v })
+                      })
+                    }
+                  />
+                  <FieldInput
+                    label="Selesai (contoh: Dec 2026)"
+                    value={ex.isCurrent ? "Present" : ex.endDate}
+                    error={getDateError(ex.endDate)}
+                    onChange={v =>
+                      onChange({
+                        ...cv,
+                        experience: updateInArray(cv.experience, idx, {
+                          endDate: v,
+                          isCurrent: /present|sekarang|saat ini/i.test(v)
+                        })
+                      })
+                    }
+                  />
+                </div>
+                <label className="inline-flex cursor-pointer items-center gap-2 text-[12px] font-medium text-slate-700">
+                  <input
+                    type="checkbox"
+                    checked={ex.isCurrent}
+                    onChange={e => {
+                      const checked = e.target.checked;
+                      onChange({
+                        ...cv,
+                        experience: updateInArray(cv.experience, idx, {
+                          isCurrent: checked,
+                          endDate: checked
+                            ? "Present"
+                            : /^(present|sekarang|saat ini)$/i.test(ex.endDate)
+                              ? ""
+                              : ex.endDate
+                        })
+                      });
+                    }}
+                    className="h-4 w-4 rounded border-slate-300 text-blue-700 focus:ring-blue-700"
+                  />
+                  <span>Masih aktif saat ini</span>
+                </label>
+                <BulletListEditor
+                  bullets={ex.bullets}
+                  getBulletError={getBulletError}
+                  onChange={(bullets, removed) => {
+                    const next = {
+                      ...cv,
+                      experience: updateInArray(cv.experience, idx, { bullets })
+                    };
+                    if (removed) onChangeWithUndo(next, "Poin pengalaman dihapus.");
+                    else onChange(next);
+                  }}
+                />
+              </ItemCardShell>
             </div>
-            <label className="inline-flex cursor-pointer items-center gap-2 text-[12px] font-medium text-slate-700">
-              <input
-                type="checkbox"
-                checked={ex.isCurrent}
-                onChange={e => {
-                  const checked = e.target.checked;
-                  onChange({
-                    ...cv,
-                    experience: updateInArray(cv.experience, idx, {
-                      isCurrent: checked,
-                      endDate: checked
-                        ? "Present"
-                        : /^(present|sekarang|saat ini)$/i.test(ex.endDate)
-                          ? ""
-                          : ex.endDate
-                    })
-                  });
-                }}
-                className="h-4 w-4 rounded border-slate-300 text-blue-700 focus:ring-blue-700"
-              />
-              <span>
-                {cvLang === "id"
-                  ? "Masih aktif saat ini (Sekarang)"
-                  : "Masih aktif saat ini (Present)"}
-              </span>
-            </label>
-            <BulletListEditor
-              bullets={ex.bullets}
-              onChange={(bullets, removed) => {
-                const next = { ...cv, experience: updateInArray(cv.experience, idx, { bullets }) };
-                if (removed) onChangeWithUndo(next, "Poin pengalaman dihapus.");
-                else onChange(next);
-              }}
-            />
-          </ItemCardShell>
-        ))}
+          ))}
+        </div>
         <button
           type="button"
-          onClick={() =>
+          onClick={() => {
+            const id = uid();
+            pendingFocusIdRef.current = id;
             onChange({
               ...cv,
               experience: [
                 {
-                  id: uid(),
+                  id,
                   role: "",
                   organization: "",
                   location: "",
@@ -575,167 +681,190 @@ export function EditorPane({
                 },
                 ...cv.experience
               ]
-            })
-          }
-          className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-[12px] font-semibold text-slate-800 transition-colors hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 active:scale-[0.98]"
+            });
+          }}
+          className="tactile-btn inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-[12px] font-semibold text-slate-800 transition-colors hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
         >
           <Plus size={13} weight="bold" />
           <span>Tambah Pengalaman</span>
         </button>
       </SectionAccordion>
 
-      {/* 5. Selected Projects */}
+      {/* 5. Proyek Pilihan */}
       <SectionAccordion
         id="projects"
-        title={sectionTitles.projects}
+        title="Proyek Pilihan"
         count={cv.projects.length}
         isOpen={openSections.projects}
+        isActive={activeSection === "projects"}
         issueCount={issuesBySection.projects.filter(i => i.sev !== "info").length}
         onToggle={() => onToggleSection("projects")}
+        onFocusSection={() => onActivateSection("projects")}
       >
         <SectionIssueNote items={issuesBySection.projects} />
         {cv.projects.length === 0 && (
           <p className="rounded-md border border-dashed border-slate-300 bg-slate-50 px-3 py-3 text-[12.5px] text-slate-600">
-            Tambahkan proyek unggulan beserta tech stack dan dampak terukurnya.
+            Tambahkan proyek unggulan beserta teknologi dan dampak terukurnya.
           </p>
         )}
-        {cv.projects.map((pr, idx) => (
-          <ItemCardShell
-            key={pr.id}
-            label={`Proyek #${idx + 1}${pr.name ? ` — ${pr.name}` : ""}`}
-            index={idx}
-            total={cv.projects.length}
-            onMoveUp={() => onChange({ ...cv, projects: moveInArray(cv.projects, idx, -1) })}
-            onMoveDown={() => onChange({ ...cv, projects: moveInArray(cv.projects, idx, 1) })}
-            onDelete={() =>
-              onChangeWithUndo(
-                { ...cv, projects: removeInArray(cv.projects, idx) },
-                `Proyek "${pr.name || `#${idx + 1}`}" dihapus.`
-              )
-            }
-          >
-            <FieldInput
-              label="Nama Proyek"
-              value={pr.name}
-              onChange={v =>
-                onChange({ ...cv, projects: updateInArray(cv.projects, idx, { name: v }) })
-              }
-            />
-            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-              <FieldInput
-                label="Tech Stack / Tools"
-                value={pr.techStack}
-                onChange={v =>
-                  onChange({ ...cv, projects: updateInArray(cv.projects, idx, { techStack: v }) })
+        <div className="divide-y divide-slate-200">
+          {cv.projects.map((pr, idx) => (
+            <div key={pr.id} className={idx > 0 ? "pt-3" : ""}>
+              <ItemCardShell
+                itemId={pr.id}
+                label={`Proyek #${idx + 1}${pr.name ? ` — ${pr.name}` : ""}`}
+                index={idx}
+                total={cv.projects.length}
+                onMoveUp={() => onChange({ ...cv, projects: moveInArray(cv.projects, idx, -1) })}
+                onMoveDown={() => onChange({ ...cv, projects: moveInArray(cv.projects, idx, 1) })}
+                onDelete={() =>
+                  onChangeWithUndo(
+                    { ...cv, projects: removeInArray(cv.projects, idx) },
+                    `Proyek "${pr.name || `#${idx + 1}`}" dihapus.`
+                  )
                 }
-              />
-              <FieldInput
-                label="Bulan Tahun (contoh: Dec 2026)"
-                value={pr.date}
-                onChange={v =>
-                  onChange({ ...cv, projects: updateInArray(cv.projects, idx, { date: v }) })
-                }
-              />
+              >
+                <FieldInput
+                  label="Nama Proyek"
+                  value={pr.name}
+                  onChange={v =>
+                    onChange({ ...cv, projects: updateInArray(cv.projects, idx, { name: v }) })
+                  }
+                />
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                  <FieldInput
+                    label="Teknologi / Perangkat"
+                    value={pr.techStack}
+                    onChange={v =>
+                      onChange({
+                        ...cv,
+                        projects: updateInArray(cv.projects, idx, { techStack: v })
+                      })
+                    }
+                  />
+                  <FieldInput
+                    label="Bulan Tahun (contoh: Dec 2026)"
+                    value={pr.date}
+                    error={getDateError(pr.date)}
+                    onChange={v =>
+                      onChange({ ...cv, projects: updateInArray(cv.projects, idx, { date: v }) })
+                    }
+                  />
+                </div>
+                <FieldInput
+                  label="Tautan GitHub / Demo / Portofolio"
+                  value={pr.link}
+                  onChange={v =>
+                    onChange({ ...cv, projects: updateInArray(cv.projects, idx, { link: v }) })
+                  }
+                />
+                <BulletListEditor
+                  bullets={pr.bullets}
+                  getBulletError={getBulletError}
+                  onChange={(bullets, removed) => {
+                    const next = {
+                      ...cv,
+                      projects: updateInArray(cv.projects, idx, { bullets })
+                    };
+                    if (removed) onChangeWithUndo(next, "Poin proyek dihapus.");
+                    else onChange(next);
+                  }}
+                />
+              </ItemCardShell>
             </div>
-            <FieldInput
-              label="Tautan GitHub / Live / Behance"
-              value={pr.link}
-              onChange={v =>
-                onChange({ ...cv, projects: updateInArray(cv.projects, idx, { link: v }) })
-              }
-            />
-            <BulletListEditor
-              bullets={pr.bullets}
-              onChange={(bullets, removed) => {
-                const next = { ...cv, projects: updateInArray(cv.projects, idx, { bullets }) };
-                if (removed) onChangeWithUndo(next, "Poin proyek dihapus.");
-                else onChange(next);
-              }}
-            />
-          </ItemCardShell>
-        ))}
+          ))}
+        </div>
         <button
           type="button"
-          onClick={() =>
+          onClick={() => {
+            const id = uid();
+            pendingFocusIdRef.current = id;
             onChange({
               ...cv,
               projects: [
                 ...cv.projects,
-                { id: uid(), name: "", techStack: "", date: "", link: "", bullets: [""] }
+                { id, name: "", techStack: "", date: "", link: "", bullets: [""] }
               ]
-            })
-          }
-          className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-[12px] font-semibold text-slate-800 transition-colors hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 active:scale-[0.98]"
+            });
+          }}
+          className="tactile-btn inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-[12px] font-semibold text-slate-800 transition-colors hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
         >
           <Plus size={13} weight="bold" />
           <span>Tambah Proyek</span>
         </button>
       </SectionAccordion>
 
-      {/* 6. Skills */}
+      {/* 6. Keahlian */}
       <SectionAccordion
         id="skills"
-        title={sectionTitles.skills}
+        title="Keahlian"
         count={cv.skills.length}
         isOpen={openSections.skills}
+        isActive={activeSection === "skills"}
         issueCount={issuesBySection.skills.filter(i => i.sev !== "info").length}
         onToggle={() => onToggleSection("skills")}
+        onFocusSection={() => onActivateSection("skills")}
       >
         <SectionIssueNote items={issuesBySection.skills} />
         {cv.skills.length === 0 && (
           <p className="rounded-md border border-dashed border-slate-300 bg-slate-50 px-3 py-3 text-[12.5px] text-slate-600">
-            Kelompokkan skill per kategori (contoh: Software Development, Design &amp; Tooling,
-            Languages).
+            Kelompokkan keahlian per kategori (contoh: Pengembangan Perangkat Lunak, Desain, Bahasa).
           </p>
         )}
-        {cv.skills.map((sk, idx) => (
-          <ItemCardShell
-            key={sk.id}
-            label={`Kategori #${idx + 1}${sk.category ? ` — ${sk.category}` : ""}`}
-            index={idx}
-            total={cv.skills.length}
-            onMoveUp={() => onChange({ ...cv, skills: moveInArray(cv.skills, idx, -1) })}
-            onMoveDown={() => onChange({ ...cv, skills: moveInArray(cv.skills, idx, 1) })}
-            onDelete={() =>
-              onChangeWithUndo(
-                { ...cv, skills: removeInArray(cv.skills, idx) },
-                `Kategori skill "${sk.category || `#${idx + 1}`}" dihapus.`
-              )
-            }
-          >
-            <FieldInput
-              label="Nama Kategori"
-              value={sk.category}
-              onChange={v =>
-                onChange({ ...cv, skills: updateInArray(cv.skills, idx, { category: v }) })
-              }
-            />
-            <FieldTextarea
-              label="Daftar Keahlian (pisahkan koma)"
-              value={sk.items}
-              rows={2}
-              onChange={v =>
-                onChange({ ...cv, skills: updateInArray(cv.skills, idx, { items: v }) })
-              }
-            />
-          </ItemCardShell>
-        ))}
+        <div className="divide-y divide-slate-200">
+          {cv.skills.map((sk, idx) => (
+            <div key={sk.id} className={idx > 0 ? "pt-3" : ""}>
+              <ItemCardShell
+                itemId={sk.id}
+                label={`Kategori #${idx + 1}${sk.category ? ` — ${sk.category}` : ""}`}
+                index={idx}
+                total={cv.skills.length}
+                onMoveUp={() => onChange({ ...cv, skills: moveInArray(cv.skills, idx, -1) })}
+                onMoveDown={() => onChange({ ...cv, skills: moveInArray(cv.skills, idx, 1) })}
+                onDelete={() =>
+                  onChangeWithUndo(
+                    { ...cv, skills: removeInArray(cv.skills, idx) },
+                    `Kategori keahlian "${sk.category || `#${idx + 1}`}" dihapus.`
+                  )
+                }
+              >
+                <FieldInput
+                  label="Nama Kategori"
+                  value={sk.category}
+                  onChange={v =>
+                    onChange({ ...cv, skills: updateInArray(cv.skills, idx, { category: v }) })
+                  }
+                />
+                <FieldTextarea
+                  label="Daftar Keahlian (pisahkan koma)"
+                  value={sk.items}
+                  rows={2}
+                  onChange={v =>
+                    onChange({ ...cv, skills: updateInArray(cv.skills, idx, { items: v }) })
+                  }
+                />
+              </ItemCardShell>
+            </div>
+          ))}
+        </div>
         <button
           type="button"
-          onClick={() =>
+          onClick={() => {
+            const id = uid();
+            pendingFocusIdRef.current = id;
             onChange({
               ...cv,
-              skills: [...cv.skills, { id: uid(), category: "", items: "" }]
-            })
-          }
-          className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-[12px] font-semibold text-slate-800 transition-colors hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 active:scale-[0.98]"
+              skills: [...cv.skills, { id, category: "", items: "" }]
+            });
+          }}
+          className="tactile-btn inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-[12px] font-semibold text-slate-800 transition-colors hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
         >
           <Plus size={13} weight="bold" />
-          <span>Tambah Kategori Skill</span>
+          <span>Tambah Kategori Keahlian</span>
         </button>
       </SectionAccordion>
 
-      {/* 7 & 8. Certifications & Awards */}
+      {/* 7 & 8. Sertifikasi & Penghargaan */}
       {credentialConfigs.map(cfg => {
         const items: CvCredential[] = cv[cfg.key];
         return (
@@ -745,76 +874,84 @@ export function EditorPane({
             title={cfg.title}
             count={items.length}
             isOpen={openSections[cfg.key]}
+            isActive={activeSection === cfg.key}
             issueCount={issuesBySection[cfg.key].filter(i => i.sev !== "info").length}
             onToggle={() => onToggleSection(cfg.key)}
+            onFocusSection={() => onActivateSection(cfg.key)}
           >
             {items.length === 0 && (
               <p className="rounded-md border border-dashed border-slate-300 bg-slate-50 px-3 py-3 text-[12.5px] text-slate-600">
                 Belum ada entri {cfg.itemLabel.toLowerCase()}.
               </p>
             )}
-            {items.map((it, idx) => (
-              <ItemCardShell
-                key={it.id}
-                label={`${cfg.itemLabel} #${idx + 1}${it.title ? ` — ${it.title}` : ""}`}
-                index={idx}
-                total={items.length}
-                onMoveUp={() =>
-                  onChange({ ...cv, [cfg.key]: moveInArray(items, idx, -1) })
-                }
-                onMoveDown={() =>
-                  onChange({ ...cv, [cfg.key]: moveInArray(items, idx, 1) })
-                }
-                onDelete={() =>
-                  onChangeWithUndo(
-                    { ...cv, [cfg.key]: removeInArray(items, idx) },
-                    `${cfg.itemLabel} "${it.title || `#${idx + 1}`}" dihapus.`
-                  )
-                }
-              >
-                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                  <FieldInput
-                    label="Judul"
-                    value={it.title}
-                    onChange={v =>
-                      onChange({
-                        ...cv,
-                        [cfg.key]: updateInArray(items, idx, { title: v })
-                      })
+            <div className="divide-y divide-slate-200">
+              {items.map((it, idx) => (
+                <div key={it.id} className={idx > 0 ? "pt-3" : ""}>
+                  <ItemCardShell
+                    itemId={it.id}
+                    label={`${cfg.itemLabel} #${idx + 1}${it.title ? ` — ${it.title}` : ""}`}
+                    index={idx}
+                    total={items.length}
+                    onMoveUp={() =>
+                      onChange({ ...cv, [cfg.key]: moveInArray(items, idx, -1) })
                     }
-                  />
-                  <FieldInput
-                    label="Penerbit / Lembaga"
-                    value={it.issuer}
-                    onChange={v =>
-                      onChange({
-                        ...cv,
-                        [cfg.key]: updateInArray(items, idx, { issuer: v })
-                      })
+                    onMoveDown={() =>
+                      onChange({ ...cv, [cfg.key]: moveInArray(items, idx, 1) })
                     }
-                  />
+                    onDelete={() =>
+                      onChangeWithUndo(
+                        { ...cv, [cfg.key]: removeInArray(items, idx) },
+                        `${cfg.itemLabel} "${it.title || `#${idx + 1}`}" dihapus.`
+                      )
+                    }
+                  >
+                    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                      <FieldInput
+                        label="Judul"
+                        value={it.title}
+                        onChange={v =>
+                          onChange({
+                            ...cv,
+                            [cfg.key]: updateInArray(items, idx, { title: v })
+                          })
+                        }
+                      />
+                      <FieldInput
+                        label="Penerbit / Lembaga"
+                        value={it.issuer}
+                        onChange={v =>
+                          onChange({
+                            ...cv,
+                            [cfg.key]: updateInArray(items, idx, { issuer: v })
+                          })
+                        }
+                      />
+                    </div>
+                    <FieldInput
+                      label="Keterangan / Tahun / ID"
+                      value={it.detail}
+                      onChange={v =>
+                        onChange({
+                          ...cv,
+                          [cfg.key]: updateInArray(items, idx, { detail: v })
+                        })
+                      }
+                    />
+                  </ItemCardShell>
                 </div>
-                <FieldInput
-                  label="Keterangan / Tahun / ID"
-                  value={it.detail}
-                  onChange={v =>
-                    onChange({
-                      ...cv,
-                      [cfg.key]: updateInArray(items, idx, { detail: v })
-                    })
-                  }
-                />
-              </ItemCardShell>
-            ))}
+              ))}
+            </div>
             <button
               type="button"
-              onClick={() =>
+              onClick={() => {
+                const id = uid();
+                pendingFocusIdRef.current = id;
                 onChange({
                   ...cv,
-                  [cfg.key]: [...items, { id: uid(), title: "", issuer: "", detail: "" }]
-                })
-              }
-              className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-[12px] font-semibold text-slate-800 transition-colors hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 active:scale-[0.98]"
+                  [cfg.key]: [...items, { id, title: "", issuer: "", detail: "" }]
+                });
+              }}
+              className="tactile-btn inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-[12px] font-semibold text-slate-800 transition-colors hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
             >
               <Plus size={13} weight="bold" />
               <span>{cfg.addLabel}</span>
@@ -823,7 +960,7 @@ export function EditorPane({
         );
       })}
 
-      <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 px-1 pt-3 pb-2 text-[11.5px] text-slate-600">
+      <footer className="flex flex-wrap items-center justify-between gap-2 bg-[#f6f7f9] px-4 py-3 text-[11.5px] text-slate-600">
         <span>
           <strong className="font-semibold text-slate-800">Papyrlocal</strong> — Your documents,
           your device. Free and open source.
@@ -832,9 +969,9 @@ export function EditorPane({
           href="https://github.com/Allkfii/Papyrlocal"
           target="_blank"
           rel="noopener noreferrer"
-          className="font-semibold text-blue-700 hover:underline"
+          className="font-semibold text-blue-700 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
         >
-          GitHub
+          MIT · GitHub
         </a>
       </footer>
     </div>

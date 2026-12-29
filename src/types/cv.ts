@@ -75,6 +75,19 @@ export interface CvData {
   awards: CvCredential[];
 }
 
+export interface CvDocument {
+  id: string;
+  title: string;
+  updatedAt: string;
+  cvLang: CvLanguage;
+  data: CvData;
+}
+
+export interface WorkspaceState {
+  activeId: string;
+  documents: CvDocument[];
+}
+
 export type AuditSeverity = "high" | "med" | "info";
 
 export interface AuditIssue {

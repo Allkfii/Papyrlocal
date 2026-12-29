@@ -19,31 +19,31 @@ export function AuditPanel({
   const scoreTone =
     audit.score >= 85
       ? {
-          pill: "bg-emerald-100 text-emerald-800 border-emerald-200",
+          pill: "bg-emerald-100 text-emerald-900 border-emerald-300",
           bar: "bg-emerald-600",
           label: "Siap ATS"
         }
       : audit.score >= 65
         ? {
-            pill: "bg-amber-100 text-amber-900 border-amber-200",
+            pill: "bg-amber-100 text-amber-950 border-amber-300",
             bar: "bg-amber-600",
             label: "Perlu Perbaikan"
           }
         : {
-            pill: "bg-red-100 text-red-900 border-red-200",
+            pill: "bg-red-100 text-red-950 border-red-300",
             bar: "bg-red-600",
             label: "Perlu Perhatian"
           };
 
   return (
-    <div className="no-print w-full max-w-[210mm] rounded-lg border border-slate-200 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
+    <div className="no-print w-full max-w-[210mm] rounded-lg border border-slate-300/90 bg-white">
       <button
         type="button"
         onClick={onToggleExpand}
         aria-expanded={isExpanded}
-        className="flex w-full flex-wrap items-center justify-between gap-3 rounded-lg px-3.5 py-2.5 text-left transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
+        className="flex w-full flex-wrap items-center justify-between gap-2.5 rounded-lg px-3.5 py-2.5 text-left transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
       >
-        <div className="flex items-center gap-2.5">
+        <div className="flex items-center gap-2">
           <CaretDown
             size={14}
             weight="bold"
@@ -53,7 +53,7 @@ export function AuditPanel({
           />
           <span className="text-[13px] font-bold text-slate-900">Audit Kesiapan ATS</span>
           <span
-            className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-bold tabular-nums ${scoreTone.pill}`}
+            className={`inline-flex items-center rounded border px-2 py-0.5 text-[11px] font-bold tabular-nums ${scoreTone.pill}`}
           >
             Skor {audit.score}/100 · {scoreTone.label}
           </span>
@@ -62,9 +62,7 @@ export function AuditPanel({
         <div className="flex items-center gap-3 text-[11.5px] font-medium tabular-nums text-slate-600">
           <span>{audit.metrics.words} kata</span>
           <span>{audit.metrics.bullets} poin</span>
-          <span>
-            {highOrMedCount === 0 ? "0 masalah" : `${highOrMedCount} temuan`}
-          </span>
+          <span>{highOrMedCount === 0 ? "0 masalah" : `${highOrMedCount} temuan`}</span>
         </div>
       </button>
 
@@ -78,7 +76,7 @@ export function AuditPanel({
           </div>
 
           {audit.issues.length === 0 ? (
-            <div className="flex items-center gap-2 rounded-md bg-emerald-50 px-3 py-2 text-[12.5px] font-medium text-emerald-900">
+            <div className="flex items-center gap-2 rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-[12.5px] font-medium text-emerald-950">
               <CheckCircle size={16} weight="fill" className="shrink-0 text-emerald-700" />
               <span>
                 Semua aturan dasar ATS terpenuhi. Tidak ditemukan pelanggaran urutan kronologis,
@@ -91,18 +89,20 @@ export function AuditPanel({
                 const badge =
                   issue.sev === "high"
                     ? {
-                        cls: "bg-red-50 text-red-900 border-red-200",
+                        cls: "bg-red-50 text-red-950 border-red-200",
                         tag: "KRITIS",
-                        icon: <WarningOctagon size={15} weight="fill" className="shrink-0 text-red-700" />
+                        icon: (
+                          <WarningOctagon size={15} weight="fill" className="shrink-0 text-red-700" />
+                        )
                       }
                     : issue.sev === "med"
                       ? {
-                          cls: "bg-amber-50 text-amber-900 border-amber-200",
+                          cls: "bg-amber-50 text-amber-950 border-amber-200",
                           tag: "PERINGATAN",
                           icon: <Warning size={15} weight="fill" className="shrink-0 text-amber-700" />
                         }
                       : {
-                          cls: "bg-slate-50 text-slate-700 border-slate-200",
+                          cls: "bg-slate-50 text-slate-800 border-slate-200",
                           tag: "SARAN",
                           icon: <Info size={15} weight="fill" className="shrink-0 text-blue-700" />
                         };

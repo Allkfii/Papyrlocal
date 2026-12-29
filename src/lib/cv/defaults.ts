@@ -1,4 +1,13 @@
-import type { CvCredential, CvData, CvEducation, CvExperience, CvLanguage, CvProject, CvSectionKey, CvSkill } from "../../types/cv";
+import type {
+  CvCredential,
+  CvData,
+  CvEducation,
+  CvExperience,
+  CvLanguage,
+  CvProject,
+  CvSectionKey,
+  CvSkill
+} from "../../types/cv";
 
 export function uid(): string {
   return "id_" + Math.random().toString(36).slice(2, 10);
@@ -31,14 +40,23 @@ export const EDITOR_SECTION_META: ReadonlyArray<{
   title: string;
 }> = [
   { key: "header", shortLabel: "Header", title: "Header & Kontak" },
-  { key: "summary", shortLabel: "Ringkasan", title: "Professional Summary" },
-  { key: "education", shortLabel: "Pendidikan", title: "Education" },
-  { key: "experience", shortLabel: "Pengalaman", title: "Experience & Leadership" },
-  { key: "projects", shortLabel: "Proyek", title: "Selected Projects" },
-  { key: "skills", shortLabel: "Skills", title: "Skills" },
-  { key: "certifications", shortLabel: "Sertifikasi", title: "Certifications & Licenses" },
-  { key: "awards", shortLabel: "Penghargaan", title: "Awards & Scholarships" }
+  { key: "summary", shortLabel: "Ringkasan", title: "Ringkasan Profesional" },
+  { key: "education", shortLabel: "Pendidikan", title: "Pendidikan" },
+  { key: "experience", shortLabel: "Pengalaman", title: "Pengalaman & Kepemimpinan" },
+  { key: "projects", shortLabel: "Proyek", title: "Proyek Pilihan" },
+  { key: "skills", shortLabel: "Keahlian", title: "Keahlian" },
+  { key: "certifications", shortLabel: "Sertifikasi", title: "Sertifikasi & Lisensi" },
+  { key: "awards", shortLabel: "Penghargaan", title: "Penghargaan & Beasiswa" }
 ];
+
+export function deriveCvTitle(cv: CvData): string {
+  const headline = cv.header.headline.trim();
+  const fullName = cv.header.fullName.trim();
+  if (fullName && fullName !== "NAMA LENGKAP ANDA") {
+    return headline ? `${fullName} — ${headline.split("|")[0].trim()}` : fullName;
+  }
+  return "CV Utama";
+}
 
 export function getDefaultCv(): CvData {
   return {
@@ -255,7 +273,9 @@ export function normalizeCvData(raw: unknown): CvData | null {
     experience: obj.experience.map(normalizeExperience),
     projects: Array.isArray(obj.projects) ? obj.projects.map(normalizeProject) : [],
     skills: Array.isArray(obj.skills) ? obj.skills.map(normalizeSkill) : [],
-    certifications: Array.isArray(obj.certifications) ? obj.certifications.map(normalizeCredential) : [],
+    certifications: Array.isArray(obj.certifications)
+      ? obj.certifications.map(normalizeCredential)
+      : [],
     awards: Array.isArray(obj.awards) ? obj.awards.map(normalizeCredential) : []
   };
 }

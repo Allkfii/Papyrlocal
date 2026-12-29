@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { App } from "./App";
 import { computeA4PageCount } from "./components/preview/A4PaperPreview";
 import { getDefaultCv } from "./lib/cv/defaults";
-import { STORAGE_KEY } from "./lib/cv/storage";
+import { STORAGE_KEY, WORKSPACE_KEY } from "./lib/cv/storage";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -26,7 +26,7 @@ describe("App UI integration", () => {
     container.remove();
   });
 
-  it("renders studio UI, live A4 preview, and updates localStorage & preview on input", () => {
+  it("renders redesigned workbench UI, live A4 preview, and persists to workspace + legacy storage", () => {
     act(() => {
       root.render(<App />);
     });
@@ -49,6 +49,9 @@ describe("App UI integration", () => {
     expect(container.querySelector(".cv-name")?.textContent).toBe("BUDI SANTOSO");
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
     expect(saved.header?.fullName).toBe("BUDI SANTOSO");
+
+    const savedWs = JSON.parse(localStorage.getItem(WORKSPACE_KEY) || "{}");
+    expect(savedWs.documents?.[0]?.data?.header?.fullName).toBe("BUDI SANTOSO");
   });
 
   it("switches CV heading language and Present/Sekarang label between EN and ID", () => {
@@ -73,18 +76,89 @@ describe("App UI integration", () => {
     expect(container.textContent).toContain("CV: ID");
   });
 
+  it("supports Multi-CV Folio creation, duplication, deletion with Undo, and two-way A4 tether", () => {
+    act(() => {
+      root.render(<App />);
+    });
+
+    // Open Document Switcher dialog
+    const switcherBtn = container.querySelector<HTMLButtonElement>(
+      'button[title="Kelola dan ganti dokumen CV lokal"]'
+    );
+    expect(switcherBtn).not.toBeNull();
+
+    act(() => {
+      switcherBtn?.click();
+    });
+
+    // Create a blank CV
+    const newBlankBtn = Array.from(container.querySelectorAll("button")).find(b =>
+      b.textContent?.includes("CV Kosong")
+    );
+    expect(newBlankBtn).toBeDefined();
+
+    act(() => {
+      newBlankBtn?.click();
+    });
+
+    expect(container.querySelector(".cv-name")?.textContent).toBe("NAMA LENGKAP");
+
+    // Re-open switcher and delete the newly created CV, then Undo
+    act(() => {
+      switcherBtn?.click();
+    });
+    const deleteDocBtn = container.querySelector<HTMLButtonElement>(
+      'button[aria-label="Hapus CV Baru 2"]'
+    );
+    expect(deleteDocBtn).not.toBeNull();
+    act(() => {
+      deleteDocBtn?.click();
+    });
+
+    expect(container.textContent).toContain("Urungkan");
+    const undoBtn = Array.from(container.querySelectorAll("button")).find(b =>
+      b.textContent?.includes("Urungkan")
+    );
+    act(() => {
+      undoBtn?.click();
+    });
+
+    expect(container.querySelector(".cv-name")?.textContent).toBe("NAMA LENGKAP");
+
+    // Switch back to CV Utama and test clicking A4 Education section (two-way tether)
+    const firstDocBtn = Array.from(
+      container.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')
+    ).find(b => b.textContent?.includes("CV Utama"));
+    act(() => {
+      firstDocBtn?.click();
+    });
+
+    const eduTether = container.querySelector<HTMLDivElement>(
+      '.cv-tether-block[title="Klik untuk mengedit Pendidikan"]'
+    );
+    expect(eduTether).not.toBeNull();
+    act(() => {
+      eduTether?.click();
+    });
+
+    const eduSection = container.querySelector('#section-education');
+    expect(eduSection?.getAttribute("data-section-key")).toBe("education");
+    expect(container.querySelector('#section-education button[aria-expanded="true"]')).not.toBeNull();
+  });
+
   it("supports Undo when deleting an item card and syncs edits across tabs via storage event", () => {
     act(() => {
       root.render(<App />);
     });
 
-    // Open Education section and delete its item
     const eduSectionBtn = container.querySelector<HTMLButtonElement>("#section-education > button");
     act(() => {
       eduSectionBtn?.click();
     });
 
-    const deleteBtn = container.querySelector<HTMLButtonElement>('#section-education button[aria-label="Hapus entri"]');
+    const deleteBtn = container.querySelector<HTMLButtonElement>(
+      '#section-education button[aria-label="Hapus entri"]'
+    );
     expect(deleteBtn).not.toBeNull();
 
     act(() => {
@@ -101,7 +175,6 @@ describe("App UI integration", () => {
 
     expect(container.textContent).toContain("Nama Politeknik atau Universitas");
 
-    // Simulate another tab updating localStorage
     const remoteCv = getDefaultCv();
     remoteCv.header.fullName = "SITI RAHMA";
     act(() => {

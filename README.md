@@ -10,7 +10,8 @@
 
 ## Fitur Utama
 
-- **100% Lokal & Offline (PWA):** Data tersimpan otomatis di `localStorage` browser (`papyrlocal-cv-v1`, dengan migrasi otomatis dari kunci lama `ats-cv-builder-local-v1`), lengkap dengan Service Worker agar tetap dapat dibuka tanpa koneksi internet setelah kunjungan pertama.
+- **100% Lokal & Offline (PWA):** Data tersimpan otomatis di `localStorage` browser (`papyrlocal-workspace-v1`, dengan migrasi otomatis dari `papyrlocal-cv-v1` dan `ats-cv-builder-local-v1`), lengkap dengan Service Worker agar tetap dapat dibuka tanpa koneksi internet setelah kunjungan pertama.
+- **Multi-CV Folio Lokal:** Buat, duplikat, ganti nama, beralih antar-versi CV (misalnya versi Developer vs Desainer), atau hapus dengan tombol **Urungkan** langsung di perangkat Anda.
 - **Editor Terstruktur 8 Seksi:** Header & Kontak, Professional Summary, Education, Experience & Leadership, Selected Projects, Skills, Certifications & Licenses, serta Awards & Scholarships — dilengkapi navigasi seksi cepat dan tombol naik/turun urutan.
 - **Audit Kesiapan ATS Deterministik:** Memeriksa kelengkapan kontak, urutan kronologis terbalik pada pengalaman aktif, konsistensi format bulan (singkatan 3 huruf), kalimat pasif pada bullet, hingga verifikasi hitungan persentase metrik.
 - **Pratinjau A4 Real-Time:** Skala otomatis (`Fit Width`) atau zoom manual, dukungan label judul seksi CV `EN` / `ID`, dan indikator batas halaman 1 A4.
